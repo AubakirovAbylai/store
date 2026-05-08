@@ -1,0 +1,217 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-add-barcode-to-items
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: items
+                columnName: barcode
+      changes:
+        - addColumn:
+            tableName: items
+            columns:
+              - column:
+                  name: barcode
+                  type: varchar(64)
+        - createIndex:
+            tableName: items
+            indexName: idx_items_barcode
+            unique: true
+            columns:
+              - column:
+                  name: barcode
+
+  - changeSet:
+      id: 005-create-app-users
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: app_users
+      changes:
+        - createTable:
+            tableName: app_users
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: username
+                  type: varchar(80)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: password_hash
+                  type: varchar(255)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: full_name
+                  type: varchar(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: role
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: enabled
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 005-create-store-subscriptions
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: store_subscriptions
+      changes:
+        - createTable:
+            tableName: store_subscriptions
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: store_name
+                  type: varchar(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: tenant_code
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: plan_name
+                  type: varchar(40)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: status
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: max_users
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: billing_email
+                  type: varchar(160)
+              - column:
+                  name: barcode_enabled
+                  type: boolean
+                  defaultValueBoolean: true
+                  constraints:
+                    nullable: false
+              - column:
+                  name: started_on
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: expires_on
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 005-create-sale-items
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: sale_items
+      changes:
+        - createTable:
+            tableName: sale_items
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: sale_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_sale_items_sale_id
+                    references: sales(id)
+              - column:
+                  name: item_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_sale_items_item_id
+                    references: items(id)
+              - column:
+                  name: quantity
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unit_price
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: line_total
+                  type: integer
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: sale_items
+            indexName: idx_sale_items_sale_id
+            columns:
+              - column:
+                  name: sale_id
+        - createIndex:
+            tableName: sale_items
+            indexName: idx_sale_items_item_id
+            columns:
+              - column:
+                  name: item_id

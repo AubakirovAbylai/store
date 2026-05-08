@@ -1,0 +1,5 @@
+target/
+.idea/
+app-local.properties
+.env
+src/main/resources/app-local.properties

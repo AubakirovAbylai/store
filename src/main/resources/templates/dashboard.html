@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Магазин</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a class="active" th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/stock}">Остатки</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="hero">
+        <div>
+            <span class="eyebrow">Учет магазина</span>
+            <h1>Продажи и склад в одном приложении</h1>
+            <p>Каталог товаров, остатки, приход и отдельный режим кассы в одной рабочей системе.</p>
+            <div class="hero-actions">
+                <a class="secondary-button" th:href="@{/receipts}">Добавить приход</a>
+                <a class="secondary-button" th:href="@{/write-offs}">Списание</a>
+                <a class="primary-link" th:href="@{/sales/pos}">Открыть кассу</a>
+                <a class="secondary-button" th:href="@{/sales}">История продаж</a>
+                <a class="secondary-button" th:href="@{/items}">Открыть каталог</a>
+                <a class="secondary-button" th:href="@{/stock}">Открыть остатки</a>
+            </div>
+        </div>
+        <div class="hero-badge">
+            <span>Общая выручка</span>
+            <strong th:text="|${stats.salesRevenue} ₸|"></strong>
+            <small>Дневная и общая статистика продаж</small>
+        </div>
+    </section>
+
+    <section class="stats-grid">
+        <article class="stat-card accent-card">
+            <span>Позиций</span>
+            <strong th:text="${stats.totalItems}"></strong>
+            <small>Карточки в каталоге</small>
+        </article>
+        <article class="stat-card">
+            <span>Себестоимость склада</span>
+            <strong th:text="|${stats.inventoryValue} ₸|"></strong>
+            <small>По текущей закупке</small>
+        </article>
+        <article class="stat-card">
+            <span>Закупка за 7 дней</span>
+            <strong th:text="|${stats.weeklyPurchaseTotal} ₸|"></strong>
+            <small>Сумма последних приходов</small>
+        </article>
+        <article class="stat-card">
+            <span>Закупка за прошлый месяц</span>
+            <strong th:text="|${stats.previousMonthPurchaseTotal} ₸|"></strong>
+            <small>Прошлый календарный месяц</small>
+        </article>
+        <article class="stat-card">
+            <span>Пустой остаток</span>
+            <strong th:text="${stats.lowStockCount}"></strong>
+            <small>Товаров без запаса</small>
+        </article>
+    </section>
+
+    <section class="dashboard-grid">
+        <article class="panel panel-span-3">
+            <div class="panel-head">
+                <h2>Остатки и цены</h2>
+                <a th:href="@{/items}">Открыть каталог</a>
+            </div>
+            <div th:if="${#lists.isEmpty(topStockItems)}" class="empty-state">Сначала добавь номенклатуру и начни вести приход.</div>
+            <div th:unless="${#lists.isEmpty(topStockItems)}" class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Товар</th>
+                        <th>Штрихкод</th>
+                        <th>Остаток</th>
+                        <th>Закупка</th>
+                        <th>Продажа</th>
+                        <th>Себестоимость</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="view : ${topStockItems}">
+                        <td>
+                            <strong th:text="${view.item.name}"></strong>
+                            <div class="inline-meta">
+                                <span class="soft-badge" th:text="${view.item.category != null ? view.item.category.name : 'Без категории'}"></span>
+                                <span class="muted" th:text="${view.item.supplier ?: 'Без поставщика'}"></span>
+                            </div>
+                        </td>
+                        <td th:text="${view.item.barcode ?: 'Не указан'}"></td>
+                        <td th:text="|${view.currentStock} ${view.item.unit ?: 'шт'}|"></td>
+                        <td th:text="${view.lastPurchasePrice != null ? view.lastPurchasePrice + ' ₸' : 'Нет цены'}"></td>
+                        <td th:text="${view.currentSalePrice != null ? view.currentSalePrice + ' ₸' : 'Нет цены'}"></td>
+                        <td th:text="|${view.stockValue} ₸|"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>
+
+        <article class="panel">
+            <div class="panel-head">
+                <h2>Последние приходы</h2>
+                <a th:href="@{/receipts}">Добавить приход</a>
+            </div>
+            <div th:if="${#lists.isEmpty(recentReceipts)}" class="empty-state">Пока нет записей о приходе.</div>
+            <div th:unless="${#lists.isEmpty(recentReceipts)}" class="stack-list">
+                <div th:each="receipt : ${recentReceipts}" class="activity-item">
+                    <div>
+                          <strong th:text="${receipt.item.name}"></strong>
+                          <div class="inline-meta">
+                              <span class="soft-badge" th:text="${receipt.item.category != null ? receipt.item.category.name : 'Без категории'}"></span>
+                            <span class="muted" th:text="${receipt.item.barcode ?: 'Без штрихкода'}"></span>
+                        </div>
+                    </div>
+                    <div class="activity-meta">
+                        <span th:text="|+${receipt.quantity}|"></span>
+                        <small th:text="|${receipt.receivedOn}|"></small>
+                    </div>
+                </div>
+            </div>
+        </article>
+
+        <article class="panel">
+            <div class="panel-head">
+                <h2>Последняя выручка</h2>
+                <a th:href="@{/sales}">Добавить продажу</a>
+            </div>
+            <div th:if="${#lists.isEmpty(recentSales)}" class="empty-state">Пока нет записей по выручке.</div>
+            <div th:unless="${#lists.isEmpty(recentSales)}" class="stack-list">
+                <div th:each="sale : ${recentSales}" class="activity-item">
+                      <div>
+                        <strong th:text="${sale.comment != null && !sale.comment.isEmpty() ? sale.comment : 'Продажа'}"></strong>
+                        <div class="inline-meta">
+                            <span class="muted" th:text="${sale.soldOn}"></span>
+                        </div>
+                    </div>
+                    <div class="activity-meta">
+                        <span th:text="|${#lists.size(sale.items)} позиций|"></span>
+                        <small th:text="|${sale.totalAmount} ₸|"></small>
+                    </div>
+                </div>
+            </div>
+        </article>
+
+    </section>
+</main>
+</body>
+</html>

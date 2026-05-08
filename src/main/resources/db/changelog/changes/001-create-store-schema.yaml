@@ -1,0 +1,321 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-products
+      author: opencode
+      validCheckSum: ANY
+      changes:
+        - createTable:
+            tableName: products
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: VARCHAR(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: unit
+                  type: VARCHAR(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: stock_quantity
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: last_purchase_price
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: markup_percentage
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: current_sale_price
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: min_stock_level
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: VARCHAR(500)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: products
+            indexName: idx_products_name
+            columns:
+              - column:
+                  name: name
+
+  - changeSet:
+      id: 002-create-stock-receipts
+      author: opencode
+      validCheckSum: ANY
+      changes:
+        - createTable:
+            tableName: stock_receipts
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+              - column:
+                  name: quantity
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: purchase_price
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: markup_percentage
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sale_price
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_cost
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: received_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: supplier_name
+                  type: VARCHAR(120)
+              - column:
+                  name: comment
+                  type: VARCHAR(500)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_receipts_product
+            baseTableName: stock_receipts
+            baseColumnNames: product_id
+            referencedTableName: products
+            referencedColumnNames: id
+        - createIndex:
+            tableName: stock_receipts
+            indexName: idx_receipts_created_at
+            columns:
+              - column:
+                  name: created_at
+
+  - changeSet:
+      id: 003-create-sales
+      author: opencode
+      validCheckSum: ANY
+      changes:
+        - createTable:
+            tableName: sales
+            columns:
+              - column:
+                  name: id
+                  type: BIGSERIAL
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: product_id
+                  type: BIGINT
+              - column:
+                  name: quantity
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sale_price
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_amount
+                  type: INTEGER
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sold_on
+                  type: DATE
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: VARCHAR(500)
+              - column:
+                  name: created_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_sales_product
+            baseTableName: sales
+            baseColumnNames: product_id
+            referencedTableName: products
+            referencedColumnNames: id
+        - createIndex:
+            tableName: sales
+            indexName: idx_sales_created_at
+            columns:
+              - column:
+                  name: created_at
+
+  - changeSet:
+      id: 004-add-product-category
+      author: opencode
+      preConditions:
+        onFail: MARK_RAN
+        not:
+          columnExists:
+            tableName: products
+            columnName: category
+      changes:
+        - addColumn:
+            tableName: products
+            columns:
+              - column:
+                  name: category
+                  type: VARCHAR(80)
+
+  - changeSet:
+      id: 004b-add-product-supplier-company
+      author: opencode
+      preConditions:
+        onFail: MARK_RAN
+        not:
+          columnExists:
+            tableName: products
+            columnName: supplier_company
+      changes:
+        - addColumn:
+            tableName: products
+            columns:
+              - column:
+                  name: supplier_company
+                  type: VARCHAR(120)
+
+  - changeSet:
+      id: 005-convert-numeric-columns-to-integer
+      author: opencode
+      preConditions:
+        onFail: MARK_RAN
+        sqlCheck:
+          expectedResult: 1
+          sql: SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'stock_quantity' AND data_type = 'numeric') THEN 1 ELSE 0 END
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              ALTER TABLE products ALTER COLUMN stock_quantity TYPE INTEGER USING ROUND(stock_quantity)::INTEGER;
+              ALTER TABLE products ALTER COLUMN last_purchase_price TYPE INTEGER USING ROUND(last_purchase_price)::INTEGER;
+              ALTER TABLE products ALTER COLUMN markup_percentage TYPE INTEGER USING ROUND(markup_percentage)::INTEGER;
+              ALTER TABLE products ALTER COLUMN current_sale_price TYPE INTEGER USING ROUND(current_sale_price)::INTEGER;
+              ALTER TABLE products ALTER COLUMN min_stock_level TYPE INTEGER USING ROUND(min_stock_level)::INTEGER;
+              ALTER TABLE stock_receipts ALTER COLUMN quantity TYPE INTEGER USING ROUND(quantity)::INTEGER;
+              ALTER TABLE stock_receipts ALTER COLUMN purchase_price TYPE INTEGER USING ROUND(purchase_price)::INTEGER;
+              ALTER TABLE stock_receipts ALTER COLUMN markup_percentage TYPE INTEGER USING ROUND(markup_percentage)::INTEGER;
+              ALTER TABLE stock_receipts ALTER COLUMN sale_price TYPE INTEGER USING ROUND(sale_price)::INTEGER;
+              ALTER TABLE stock_receipts ALTER COLUMN total_cost TYPE INTEGER USING ROUND(total_cost)::INTEGER;
+              ALTER TABLE sales ALTER COLUMN total_amount TYPE INTEGER USING ROUND(total_amount)::INTEGER;
+
+  - changeSet:
+      id: 006-add-sales-nomenclature-columns
+      author: opencode
+      preConditions:
+        onFail: MARK_RAN
+        not:
+          columnExists:
+            tableName: sales
+            columnName: product_id
+      changes:
+        - addColumn:
+            tableName: sales
+            columns:
+              - column:
+                  name: product_id
+                  type: BIGINT
+              - column:
+                  name: quantity
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sale_price
+                  type: INTEGER
+                  defaultValueNumeric: 0
+                  constraints:
+                    nullable: false
+        - addForeignKeyConstraint:
+            constraintName: fk_sales_product
+            baseTableName: sales
+            baseColumnNames: product_id
+            referencedTableName: products
+            referencedColumnNames: id
+
+  - changeSet:
+      id: 007-align-sales-columns
+      author: opencode
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              ALTER TABLE sales ADD COLUMN IF NOT EXISTS product_id BIGINT;
+              ALTER TABLE sales ADD COLUMN IF NOT EXISTS quantity INTEGER;
+              ALTER TABLE sales ADD COLUMN IF NOT EXISTS sale_price INTEGER;
+
+              UPDATE sales SET quantity = 0 WHERE quantity IS NULL;
+              UPDATE sales SET sale_price = 0 WHERE sale_price IS NULL;
+
+              ALTER TABLE sales ALTER COLUMN quantity TYPE INTEGER USING ROUND(quantity)::INTEGER;
+              ALTER TABLE sales ALTER COLUMN sale_price TYPE INTEGER USING ROUND(sale_price)::INTEGER;
+              ALTER TABLE sales ALTER COLUMN quantity SET DEFAULT 0;
+              ALTER TABLE sales ALTER COLUMN sale_price SET DEFAULT 0;
+              ALTER TABLE sales ALTER COLUMN quantity SET NOT NULL;
+              ALTER TABLE sales ALTER COLUMN sale_price SET NOT NULL;

@@ -1,0 +1,4 @@
+2026-05-08T09:34:21.886+05:00  WARN 15336 --- [store] [HikariPool-1 housekeeper] com.zaxxer.hikari.pool.HikariPool        : HikariPool-1 - Thread starvation or clock leap detected (housekeeper delta=10h49m37s240ms381µs300ns).
+2026-05-08T09:35:03.125+05:00  INFO 15336 --- [store] [SpringApplicationShutdownHook] j.LocalContainerEntityManagerFactoryBean : Closing JPA EntityManagerFactory for persistence unit 'default'
+2026-05-08T09:35:03.128+05:00  INFO 15336 --- [store] [SpringApplicationShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown initiated...
+2026-05-08T09:35:03.134+05:00  INFO 15336 --- [store] [SpringApplicationShutdownHook] com.zaxxer.hikari.HikariDataSource       : HikariPool-1 - Shutdown completed.

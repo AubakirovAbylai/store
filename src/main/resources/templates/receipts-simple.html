@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Приход товаров</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script defer th:src="@{/js/scanner-input.js}"></script>
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/stock}">Остатки</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a class="active" th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Склад</span>
+            <h1>Приход товаров</h1>
+            <p>Добавьте приход товара: выберите товар, укажите количество, цену закупки и наценку.</p>
+        </div>
+        <div th:if="${message}" class="flash success" th:text="${message}"></div>
+    </section>
+
+    <article class="panel wide-panel">
+        <h2>Добавить приход</h2>
+        <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+        <div th:if="${#lists.isEmpty(itemViews)}" class="empty-state">Сначала добавьте товары в каталог.</div>
+        <form th:unless="${#lists.isEmpty(itemViews)}" th:action="@{/receipts}" th:object="${receiptForm}" method="post" class="full-width-form">
+                <div class="form-row wide-choice-row-3">
+                    <label class="form-group">
+                        <span>Дата прихода</span>
+                        <input type="date" th:field="*{receivedOn}" required class="form-control-large" id="receipt-date-input">
+                        <small class="field-error" th:if="${#fields.hasErrors('receivedOn')}" th:errors="*{receivedOn}"></small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Сканер / штрихкод</span>
+                        <input type="text" id="barcode-input" class="form-control-large" placeholder="Сканируй штрихкод товара">
+                        <small id="barcode-status" class="scan-result">Штрихкод найдет товар и подставит его в форму.</small>
+                    </label>
+
+                    <label class="form-group full-width">
+                        <span>Товар</span>
+                        <select th:field="*{itemId}" required class="form-control-large" id="receipt-item-select">
+                            <option value="">Выберите товар</option>
+                            <option th:each="view : ${itemViews}"
+                                th:value="${view.item.id}"
+                                    th:attr="data-barcode=${view.item.barcode},data-markup=${view.lastMarkupPercentage},data-stock=${view.currentStock},data-unit=${view.item.unit},data-purchase=${view.lastPurchasePrice}"
+                                    th:text="${view.item.name + ' (' + (view.item.unit != null ? view.item.unit : 'шт') + ')'}"></option>
+                        </select>
+                        <small class="field-error" th:if="${#fields.hasErrors('itemId')}" th:errors="*{itemId}"></small>
+                        <small id="receipt-item-meta" class="muted">Выберите товар или сканируйте штрихкод.</small>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-group">
+                        <span>Количество</span>
+                        <input type="number" th:field="*{quantity}" min="1" step="1" required class="form-control-large" id="quantity-input">
+                        <small class="field-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}"></small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Цена закупки (₸)</span>
+                        <input type="number" th:field="*{purchasePrice}" min="1" step="1" required class="form-control-large" id="price-input">
+                        <small class="field-error" th:if="${#fields.hasErrors('purchasePrice')}" th:errors="*{purchasePrice}"></small>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-group">
+                        <span>Наценка (%)</span>
+                        <input type="number" th:field="*{markupPercentage}" min="0" step="1" required class="form-control-large">
+                        <small class="field-error" th:if="${#fields.hasErrors('markupPercentage')}" th:errors="*{markupPercentage}"></small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Сумма закупки (₸)</span>
+                        <input type="text" readonly class="form-control-large" id="total-cost" th:value="0">
+                        <small>Рассчитывается автоматически: Количество × Цена</small>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-group">
+                        <span>Цена продажи (₸)</span>
+                        <input type="text" readonly class="form-control-large" id="sale-price" th:value="0">
+                        <small>Цена с наценкой: Цена + (Цена × Наценка / 100)</small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Доход с единицы (₸)</span>
+                        <input type="text" readonly class="form-control-large" id="profit-per-unit" th:value="0">
+                        <small>Разница между ценой продажи и закупки</small>
+                    </label>
+                </div>
+
+                <label class="form-group full-width">
+                    <span>Комментарий (необязательно)</span>
+                    <textarea th:field="*{comment}" rows="3" placeholder="Например: Поставка от основного поставщика, сезонный товар" class="form-control-large"></textarea>
+                </label>
+
+                <div class="form-actions">
+                    <button type="submit" class="primary-button">Добавить приход</button>
+                </div>
+            </form>
+        </article>
+
+        <article class="panel">
+            <div class="panel-head">
+                <h2>История приходов</h2>
+                <span class="muted" th:text="|${#lists.size(receipts)} записей|"></span>
+            </div>
+            <div th:if="${#lists.isEmpty(receipts)}" class="empty-state">Пока нет приходов.</div>
+            <div th:unless="${#lists.isEmpty(receipts)}" class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Товар</th>
+                        <th>Штрихкод</th>
+                        <th>Кол-во</th>
+                        <th>Закупка</th>
+                        <th>Сумма</th>
+                        <th>Наценка</th>
+                        <th>Продажа</th>
+                        <th>Доход</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="receipt : ${receipts}">
+                        <td th:text="${receipt.receivedOn}"></td>
+                        <td>
+                            <strong th:text="${receipt.item.name}"></strong>
+                            <div class="inline-meta">
+                                  <span class="soft-badge" th:text="${receipt.item.category != null ? receipt.item.category.name : 'Без категории'}"></span>
+                            </div>
+                        </td>
+                        <td th:text="${receipt.item.barcode ?: 'Не указан'}"></td>
+                        <td th:text="|${receipt.quantity} ${receipt.item.unit}|"></td>
+                        <td th:text="|${receipt.purchasePrice} ₸|"></td>
+                        <td th:text="|${receipt.totalCost} ₸|" class="text-bold"></td>
+                        <td th:text="|${receipt.markupPercentage} %|"></td>
+                        <td th:text="|${receipt.salePrice} ₸|"></td>
+                        <td th:text="|${(receipt.salePrice - receipt.purchasePrice) * receipt.quantity} ₸|" class="text-bold" style="color: var(--success);"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const barcodeInput = document.getElementById('barcode-input');
+    const barcodeStatus = document.getElementById('barcode-status');
+    const receiptDateInput = document.getElementById('receipt-date-input');
+    const itemSelect = document.getElementById('receipt-item-select');
+    const itemMeta = document.getElementById('receipt-item-meta');
+    const quantityInput = document.getElementById('quantity-input');
+    const priceInput = document.getElementById('price-input');
+    const markupInput = document.querySelector('input[name="markupPercentage"]');
+    const totalCostField = document.getElementById('total-cost');
+    const salePriceField = document.getElementById('sale-price');
+    const profitField = document.getElementById('profit-per-unit');
+
+    function normalizeBarcode(value) {
+        return window.StoreScanner ? window.StoreScanner.normalize(value) : (value || '').trim().toUpperCase();
+    }
+
+    function setBarcodeMessage(text, type) {
+        if (!barcodeStatus) {
+            return;
+        }
+        barcodeStatus.textContent = text;
+        barcodeStatus.className = 'scan-result' + (type ? ' ' + type : '');
+    }
+
+    function updateItemMeta() {
+        const selectedOption = itemSelect?.selectedOptions?.[0];
+        if (!selectedOption || !selectedOption.value) {
+            if (itemMeta) {
+                itemMeta.textContent = 'Выберите товар или сканируйте штрихкод.';
+            }
+            return;
+        }
+
+        const stock = selectedOption.dataset.stock || '0';
+        const unit = selectedOption.dataset.unit || 'шт';
+        const barcode = selectedOption.dataset.barcode || 'не указан';
+        if (itemMeta) {
+            itemMeta.textContent = `Остаток: ${stock} ${unit}. Штрихкод: ${barcode}.`;
+        }
+
+        if (markupInput) {
+            markupInput.value = selectedOption.dataset.markup || '0';
+        }
+        if (priceInput && (!priceInput.value || Number(priceInput.value) === 0)) {
+            priceInput.value = selectedOption.dataset.purchase || '';
+        }
+        calculateAll();
+    }
+
+    function applyBarcodeSelection() {
+        const barcode = normalizeBarcode(barcodeInput?.value);
+        if (!barcode || !itemSelect) {
+            return;
+        }
+
+        const option = Array.from(itemSelect.options).find(candidate => normalizeBarcode(candidate.dataset.barcode) === barcode);
+        if (!option) {
+            setBarcodeMessage('Товар с таким штрихкодом не найден.', 'danger');
+            return;
+        }
+
+        itemSelect.value = option.value;
+        updateItemMeta();
+        setBarcodeMessage('Товар найден и подставлен в форму.', 'success');
+        quantityInput?.focus();
+        quantityInput?.select();
+    }
+    
+    function calculateAll() {
+        const quantity = parseInt(quantityInput?.value) || 0;
+        const price = parseInt(priceInput?.value) || 0;
+        const markup = parseInt(markupInput?.value) || 0;
+        const totalCost = quantity * price;
+        const salePrice = price + (price * markup / 100);
+        const profitPerUnit = salePrice - price;
+        
+        if (totalCostField) {
+            totalCostField.value = totalCost.toLocaleString('ru-RU') + ' ₸';
+        }
+        
+        if (salePriceField) {
+            salePriceField.value = salePrice.toLocaleString('ru-RU') + ' ₸';
+        }
+        
+        if (profitField) {
+            profitField.value = profitPerUnit.toLocaleString('ru-RU') + ' ₸';
+        }
+    }
+    
+    if (quantityInput && priceInput && markupInput) {
+        quantityInput.addEventListener('input', calculateAll);
+        priceInput.addEventListener('input', calculateAll);
+        markupInput.addEventListener('input', calculateAll);
+        calculateAll();
+    }
+
+    itemSelect?.addEventListener('change', updateItemMeta);
+    window.StoreScanner?.attachBarcodeNormalizer(barcodeInput);
+    window.StoreScanner?.attach(barcodeInput, { onEnter: applyBarcodeSelection, onScan: applyBarcodeSelection, scanDelay: 60 });
+    barcodeInput?.addEventListener('change', applyBarcodeSelection);
+    if (receiptDateInput && !receiptDateInput.value) {
+        receiptDateInput.value = new Date().toISOString().slice(0, 10);
+    }
+    barcodeInput?.focus();
+    updateItemMeta();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,231 @@
+databaseChangeLog:
+  - changeSet:
+      id: 001-create-items-table
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: items
+      changes:
+        - createTable:
+            tableName: items
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(120)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: category
+                  type: varchar(80)
+              - column:
+                  name: supplier
+                  type: varchar(120)
+              - column:
+                  name: markup_percentage
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: notes
+                  type: varchar(500)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 001-create-receipts-table
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: receipts
+      changes:
+        - createTable:
+            tableName: receipts
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: receipt_type
+                  type: varchar(20)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: item_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_receipts_item_id
+                    references: items(id)
+              - column:
+                  name: quantity
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: purchase_price
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_cost
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: received_on
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: varchar(500)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 001-create-sales-table
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: sales
+      changes:
+        - createTable:
+            tableName: sales
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: total_amount
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sold_on
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: varchar(500)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+
+  - changeSet:
+      id: 002-add-unit-to-items
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: items
+                columnName: unit
+      changes:
+        - addColumn:
+            tableName: items
+            columns:
+              - column:
+                  name: unit
+                  type: varchar(10)
+
+  - changeSet:
+      id: 003-add-receipt-columns
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - columnExists:
+                tableName: receipts
+                columnName: markup_percentage
+      changes:
+        - addColumn:
+            tableName: receipts
+            columns:
+              - column:
+                  name: markup_percentage
+                  type: integer
+                  defaultValueNumeric: 0
+              - column:
+                  name: sale_price
+                  type: integer
+              - column:
+                  name: supplier_name
+                  type: varchar(120)
+
+  - changeSet:
+      id: 001-create-indexes
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+      changes:
+        - createIndex:
+            tableName: items
+            indexName: idx_items_name
+            columns:
+              - column:
+                  name: name
+        - createIndex:
+            tableName: items
+            indexName: idx_items_supplier
+            columns:
+              - column:
+                  name: supplier
+        - createIndex:
+            tableName: receipts
+            indexName: idx_receipts_received_on
+            columns:
+              - column:
+                  name: received_on
+        - createIndex:
+            tableName: receipts
+            indexName: idx_receipts_item_id
+            columns:
+              - column:
+                  name: item_id
+        - createIndex:
+            tableName: sales
+            indexName: idx_sales_sold_on
+            columns:
+              - column:
+                  name: sold_on

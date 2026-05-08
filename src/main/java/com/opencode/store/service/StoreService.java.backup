@@ -1,0 +1,524 @@
+package com.opencode.store.service;
+
+import com.opencode.store.entity.Product;
+import com.opencode.store.entity.Sale;
+import com.opencode.store.entity.StockReceipt;
+import com.opencode.store.repository.ProductRepository;
+import com.opencode.store.repository.SaleRepository;
+import com.opencode.store.repository.StockReceiptRepository;
+import com.opencode.store.web.DashboardStats;
+import com.opencode.store.web.ProductForm;
+import com.opencode.store.web.ProductMetricsRow;
+import com.opencode.store.web.ProductMetricsSummary;
+import com.opencode.store.web.ReceiptForm;
+import com.opencode.store.web.ReceiptItemForm;
+import com.opencode.store.web.SaleForm;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.Comparator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+@Service
+public class StoreService {
+    
+    private static final Logger logger = LoggerFactory.getLogger(StoreService.class);
+
+    private final ProductRepository productRepository;
+    private final StockReceiptRepository stockReceiptRepository;
+    private final SaleRepository saleRepository;
+
+    public StoreService(ProductRepository productRepository,
+                        StockReceiptRepository stockReceiptRepository,
+                        SaleRepository saleRepository) {
+        this.productRepository = productRepository;
+        this.stockReceiptRepository = stockReceiptRepository;
+        this.saleRepository = saleRepository;
+    }
+
+    public List<Product> getAllProducts() {
+        return productRepository.findAllByOrderByNameAsc();
+    }
+
+    public List<Product> getProducts(String supplierCompany) {
+        return getAllProducts().stream()
+                .filter(product -> supplierCompany == null || supplierCompany.isBlank() || normalizeSupplier(product).equals(supplierCompany))
+                .toList();
+    }
+
+    public List<ProductMetricsRow> getProductMetrics(String supplierCompany) {
+        return getProductMetrics(supplierCompany, null, null);
+    }
+
+    public List<ProductMetricsRow> getProductMetrics(String supplierCompany, LocalDate from, LocalDate to) {
+        List<Product> products = getProducts(supplierCompany);
+        Map<Long, Integer> purchaseTotals = buildPurchaseTotals(from, to);
+        Map<Long, Integer> revenueTotals = buildRevenueTotals(from, to);
+
+        return products.stream()
+                .map(product -> {
+                    int stockCostValue = calculateStockValue(product.getId());
+                    int stockSaleValue = calculateStockSaleValue(product.getId());
+                    int purchaseTotal = purchaseTotals.getOrDefault(product.getId(), 0);
+                    int revenueTotal = revenueTotals.getOrDefault(product.getId(), 0);
+                    return new ProductMetricsRow(product, stockCostValue, stockSaleValue, purchaseTotal, revenueTotal, revenueTotal - purchaseTotal);
+                })
+                .toList();
+    }
+
+    public ProductMetricsSummary getProductMetricsSummary(List<ProductMetricsRow> rows) {
+        int stockCostTotal = rows.stream().map(ProductMetricsRow::stockCostValue).reduce(0, Integer::sum);
+        int stockSaleTotal = rows.stream().map(ProductMetricsRow::stockSaleValue).reduce(0, Integer::sum);
+        int purchaseTotal = rows.stream().map(ProductMetricsRow::purchaseTotal).reduce(0, Integer::sum);
+        int revenueTotal = rows.stream().map(ProductMetricsRow::revenueTotal).reduce(0, Integer::sum);
+        int profitTotal = rows.stream().map(ProductMetricsRow::profitTotal).reduce(0, Integer::sum);
+        return new ProductMetricsSummary(stockCostTotal, stockSaleTotal, purchaseTotal, revenueTotal, profitTotal);
+    }
+
+    public Map<String, List<Product>> getProductsGroupedBySupplier() {
+        Map<String, List<Product>> productsBySupplier = getAllProducts().stream()
+                .collect(Collectors.groupingBy(this::normalizeSupplier, LinkedHashMap::new, Collectors.toList()));
+
+        Map<String, List<Product>> groupedProducts = new LinkedHashMap<>();
+        for (String supplier : getSupplierOptions()) {
+            List<Product> products = productsBySupplier.get(supplier);
+            if (products != null && !products.isEmpty()) {
+                groupedProducts.put(supplier, products);
+            }
+        }
+        return groupedProducts;
+    }
+
+    public List<String> getCategoryOptions() {
+        LinkedHashSet<String> categories = new LinkedHashSet<>(List.of(
+                "Молочные продукты",
+                "Напитки",
+                "Бакалея и крупы",
+                "Макароны",
+                "Консервы",
+                "Масло и соусы",
+                "Чай и кофе",
+                "Сладости",
+                "Хлеб",
+                "Овощи и фрукты",
+                "Зелень",
+                "Мясо и птица",
+                "Рыба и морепродукты",
+                "Колбасы",
+                "Сыры",
+                "Яйца",
+                "Заморозка",
+                "Полуфабрикаты",
+                "Детское питание",
+                "Товары для детей",
+                "Снеки",
+                "Орехи и сухофрукты",
+                "Специи",
+                "Товары для дома",
+                "Бытовая химия",
+                "Гигиена",
+                "Корма для животных",
+                "Сигареты",
+                "Сезонные товары",
+                "Прочее"
+        ));
+        categories.addAll(productRepository.findDistinctCategories());
+        return List.copyOf(categories);
+    }
+
+    public List<String> getSupplierOptions() {
+        LinkedHashSet<String> suppliers = new LinkedHashSet<>();
+        suppliers.addAll(productRepository.findDistinctSuppliers());
+        if (getAllProducts().stream().anyMatch(product -> product.getSupplierCompany() == null || product.getSupplierCompany().isBlank())) {
+            suppliers.add("Без поставщика");
+        }
+        return List.copyOf(suppliers);
+    }
+
+    public List<StockReceipt> getAllReceipts() {
+        return stockReceiptRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    public List<Sale> getAllSales() {
+        return saleRepository.findAllByOrderByCreatedAtDesc();
+    }
+
+    public List<StockReceipt> getRecentReceipts() {
+        return stockReceiptRepository.findTop10ByOrderByCreatedAtDesc();
+    }
+
+    public List<Sale> getRecentSales() {
+        return saleRepository.findTop10ByOrderByCreatedAtDesc();
+    }
+
+    public List<Product> getLowStockProducts() {
+        return productRepository.findAllByOrderByNameAsc().stream()
+                .filter(product -> product.getStockQuantity() <= 0)
+                .sorted(Comparator.comparing(Product::getStockQuantity))
+                .limit(8)
+                .toList();
+    }
+
+    public DashboardStats getDashboardStats() {
+        List<Product> products = productRepository.findAll();
+        List<Sale> sales = saleRepository.findAll();
+        List<StockReceipt> receipts = stockReceiptRepository.findAll();
+
+        // Рассчитываем динамические остатки для всех продуктов
+        int totalStock = products.stream()
+                .map(product -> calculateCurrentStock(product.getId()))
+                .reduce(0, Integer::sum);
+
+        long lowStockCount = products.stream()
+                .filter(product -> calculateCurrentStock(product.getId()) <= 0)
+                .count();
+
+        int inventoryValue = products.stream()
+                .map(product -> calculateStockValue(product.getId()))
+                .reduce(0, Integer::sum);
+
+        int salesRevenue = sales.stream()
+                .map(Sale::getTotalAmount)
+                .reduce(0, Integer::sum);
+
+        LocalDate weekStart = LocalDate.now().minusDays(6);
+        int weeklyPurchaseTotal = receipts.stream()
+                .filter(receipt -> !receipt.getReceivedOn().isBefore(weekStart))
+                .map(StockReceipt::getTotalCost)
+                .reduce(0, Integer::sum);
+
+        YearMonth previousMonth = YearMonth.now().minusMonths(1);
+        LocalDate previousMonthStart = previousMonth.atDay(1);
+        LocalDate previousMonthEnd = previousMonth.atEndOfMonth();
+        int previousMonthPurchaseTotal = receipts.stream()
+                .filter(receipt -> !receipt.getReceivedOn().isBefore(previousMonthStart))
+                .filter(receipt -> !receipt.getReceivedOn().isAfter(previousMonthEnd))
+                .map(StockReceipt::getTotalCost)
+                .reduce(0, Integer::sum);
+
+        return new DashboardStats(
+                products.size(),
+                totalStock,
+                lowStockCount,
+                inventoryValue,
+                salesRevenue,
+                weeklyPurchaseTotal,
+                previousMonthPurchaseTotal
+        );
+    }
+
+    public ProductForm buildProductForm() {
+        ProductForm form = new ProductForm();
+        form.setCategory("Бакалея и крупы");
+        form.setSupplierCompany("Без поставщика");
+        form.setUnit("шт");
+        return form;
+    }
+
+    public ReceiptForm buildReceiptForm() {
+        ReceiptForm form = new ReceiptForm();
+        form.setSupplierName("");
+        form.setReceivedOn(LocalDate.now());
+        form.setItems(List.of(buildReceiptItem(), buildReceiptItem()));
+        return form;
+    }
+
+    public SaleForm buildSaleForm() {
+        SaleForm form = new SaleForm();
+        form.setSoldOn(LocalDate.now());
+        form.setQuantity(1);
+        return form;
+    }
+
+    public ProductForm getProductForm(Long productId) {
+        Product product = getProduct(productId);
+        ProductForm form = new ProductForm();
+        form.setName(product.getName());
+        form.setCategory(product.getCategory());
+        form.setSupplierCompany(normalizeSupplier(product));
+        form.setUnit(product.getUnit());
+        form.setNotes(product.getNotes());
+        return form;
+    }
+
+    @Transactional
+    public void createProduct(ProductForm form) {
+        logger.info("Создание новой номенклатуры: {}", form.getName());
+        Product product = new Product();
+        applyProductForm(product, form);
+        productRepository.save(product);
+        logger.info("Номенклатура создана с ID: {}", product.getId());
+    }
+
+    @Transactional
+    public void updateProduct(Long productId, ProductForm form) {
+        logger.info("Обновление номенклатуры с ID: {}", productId);
+        Product product = getProduct(productId);
+        applyProductForm(product, form);
+        productRepository.save(product);
+        logger.info("Номенклатура с ID {} обновлена", productId);
+    }
+
+    @Transactional
+    public void deleteProduct(Long productId) {
+        logger.info("Попытка удаления номенклатуры с ID: {}", productId);
+        if (stockReceiptRepository.existsByProductId(productId)) {
+            logger.warn("Не удалось удалить номенклатуру с ID {}: есть связанные приходы", productId);
+            throw new IllegalStateException("Нельзя удалить позицию, по которой уже есть приход");
+        }
+        if (saleRepository.existsByProductId(productId)) {
+            logger.warn("Не удалось удалить номенклатуру с ID {}: есть связанные продажи", productId);
+            throw new IllegalStateException("Нельзя удалить позицию, по которой уже есть продажи");
+        }
+        productRepository.deleteById(productId);
+        logger.info("Номенклатура с ID {} удалена", productId);
+    }
+        if (saleRepository.existsByProductId(productId)) {
+            throw new IllegalStateException("Нельзя удалить позицию, по которой уже есть продажи");
+        }
+
+        productRepository.delete(getProduct(productId));
+    }
+
+    @Transactional
+    public void registerReceipt(ReceiptForm form) {
+        String supplierName = trimToNull(form.getSupplierName());
+        if (supplierName == null) {
+            throw new IllegalArgumentException("Выбери поставщика");
+        }
+
+        List<ReceiptItemForm> items = form.getItems() == null ? List.of() : form.getItems();
+        boolean hasAnyItem = false;
+
+        for (int index = 0; index < items.size(); index++) {
+            ReceiptItemForm item = items.get(index);
+            if (isEmptyReceiptItem(item)) {
+                continue;
+            }
+            hasAnyItem = true;
+
+            if (item.getProductId() == null) {
+                throw new IllegalArgumentException("Выбери позицию в строке " + (index + 1));
+            }
+
+            Product product = getProduct(item.getProductId());
+            if (!normalizeSupplier(product).equals(supplierName)) {
+                throw new IllegalArgumentException("Позиция в строке " + (index + 1) + " не относится к выбранному поставщику");
+            }
+
+            int quantity = normalizeCount(item.getQuantity());
+            int purchasePrice = normalizeMoney(item.getPurchasePrice());
+            int markup = normalizePercent(item.getMarkupPercentage());
+
+            if (quantity <= 0) {
+                throw new IllegalArgumentException("Количество в строке " + (index + 1) + " должно быть больше нуля");
+            }
+
+            int salePrice = calculateSalePrice(purchasePrice, markup);
+
+            StockReceipt receipt = new StockReceipt();
+            receipt.setProduct(product);
+            receipt.setQuantity(quantity);
+            receipt.setPurchasePrice(purchasePrice);
+            receipt.setMarkupPercentage(markup);
+            receipt.setSalePrice(salePrice);
+            receipt.setTotalCost(multiply(quantity, purchasePrice));
+            receipt.setReceivedOn(form.getReceivedOn());
+            receipt.setSupplierName(supplierName);
+            receipt.setComment(trimToNull(form.getComment()));
+
+            // Обновляем только markupPercentage в Product
+            product.setMarkupPercentage(markup);
+
+            stockReceiptRepository.save(receipt);
+            productRepository.save(product);
+        }
+
+        if (!hasAnyItem) {
+            throw new IllegalArgumentException("Добавь хотя бы одну позицию в приход");
+        }
+    }
+
+    @Transactional
+    public void registerSale(SaleForm form) {
+        Product product = getProduct(form.getProductId());
+        int quantity = normalizeCount(form.getQuantity());
+
+        // Проверяем динамический остаток
+        int currentStock = calculateCurrentStock(product.getId());
+        if (currentStock < quantity) {
+            throw new IllegalArgumentException("Недостаточно остатка по позиции. Доступно: " + currentStock + " " + product.getUnit());
+        }
+
+        // Получаем динамическую цену продажи
+        Integer salePrice = getCurrentSalePrice(product.getId());
+        if (salePrice == null) {
+            throw new IllegalArgumentException("Не установлена цена продажи для позиции. Сначала добавьте приход.");
+        }
+
+        Sale sale = new Sale();
+        sale.setProduct(product);
+        sale.setQuantity(quantity);
+        sale.setSalePrice(salePrice);
+        sale.setTotalAmount(multiply(quantity, salePrice));
+        sale.setSoldOn(form.getSoldOn());
+        sale.setComment(trimToNull(form.getComment()));
+
+        // Сохраняем продажу (остаток теперь рассчитывается динамически)
+        saleRepository.save(sale);
+    }
+
+    private void applyProductForm(Product product, ProductForm form) {
+        product.setName(form.getName().trim());
+        product.setCategory(form.getCategory().trim());
+        product.setSupplierCompany(form.getSupplierCompany().trim());
+        product.setUnit(form.getUnit().trim());
+        product.setMinStockLevel(0);
+        if (product.getMarkupPercentage() == null) {
+            product.setMarkupPercentage(0);
+        }
+        product.setNotes(trimToNull(form.getNotes()));
+    }
+
+    private Product getProduct(Long productId) {
+        return productRepository.findById(productId)
+                .orElseThrow(() -> new IllegalArgumentException("Номенклатура не найдена"));
+    }
+
+    private int calculateSalePrice(int purchasePrice, int markupPercentage) {
+        long total = (long) purchasePrice * (100L + markupPercentage);
+        return (int) Math.round(total / 100.0);
+    }
+
+    private int normalizeCount(Integer value) {
+        return value == null ? 0 : Math.max(0, value);
+    }
+
+    private int normalizeMoney(Integer value) {
+        return value == null ? 0 : Math.max(0, value);
+    }
+
+    private int normalizePercent(Integer value) {
+        return value == null ? 0 : Math.max(0, value);
+    }
+
+    private int sum(int left, int right) {
+        return Math.toIntExact((long) left + right);
+    }
+
+    private int multiply(int left, int right) {
+        return Math.toIntExact((long) left * right);
+    }
+    
+    // Методы для динамического расчета
+    public int calculateCurrentStock(Long productId) {
+        Integer totalReceipts = stockReceiptRepository.sumQuantityByProductId(productId);
+        Integer totalSales = saleRepository.sumQuantityByProductId(productId);
+        
+        int receipts = totalReceipts != null ? totalReceipts : 0;
+        int sales = totalSales != null ? totalSales : 0;
+        
+        return receipts - sales;
+    }
+    
+    public Integer getLastPurchasePrice(Long productId) {
+        return stockReceiptRepository.findLastPurchasePriceByProductId(productId);
+    }
+    
+    public Integer getCurrentSalePrice(Long productId) {
+        Product product = productRepository.findById(productId).orElse(null);
+        if (product == null) {
+            return null;
+        }
+        
+        Integer lastPurchasePrice = getLastPurchasePrice(productId);
+        if (lastPurchasePrice == null) {
+            return null;
+        }
+        
+        return calculateSalePrice(lastPurchasePrice, product.getMarkupPercentage());
+    }
+    
+    public int calculateStockValue(Long productId) {
+        Integer lastPurchasePrice = getLastPurchasePrice(productId);
+        if (lastPurchasePrice == null) {
+            return 0;
+        }
+        
+        int stock = calculateCurrentStock(productId);
+        return multiply(stock, lastPurchasePrice);
+    }
+    
+    public int calculateStockSaleValue(Long productId) {
+        Integer salePrice = getCurrentSalePrice(productId);
+        if (salePrice == null) {
+            return 0;
+        }
+        
+        int stock = calculateCurrentStock(productId);
+        return multiply(stock, salePrice);
+    }
+
+    private Map<Long, Integer> buildPurchaseTotals(LocalDate from, LocalDate to) {
+        return stockReceiptRepository.findAll().stream()
+                .filter(receipt -> isWithinPeriod(receipt.getReceivedOn(), from, to))
+                .collect(Collectors.groupingBy(receipt -> receipt.getProduct().getId(), Collectors.summingInt(StockReceipt::getTotalCost)));
+    }
+
+    private Map<Long, Integer> buildRevenueTotals(LocalDate from, LocalDate to) {
+        return saleRepository.findAll().stream()
+                .filter(sale -> sale.getProduct() != null)
+                .filter(sale -> isWithinPeriod(sale.getSoldOn(), from, to))
+                .collect(Collectors.groupingBy(sale -> sale.getProduct().getId(), Collectors.summingInt(Sale::getTotalAmount)));
+    }
+
+    private boolean isWithinPeriod(LocalDate date, LocalDate from, LocalDate to) {
+        if (from != null && date.isBefore(from)) {
+            return false;
+        }
+        if (to != null && date.isAfter(to)) {
+            return false;
+        }
+        return true;
+    }
+
+    private String trimToNull(String value) {
+        if (value == null) {
+            return null;
+        }
+        String trimmed = value.trim();
+        return trimmed.isEmpty() ? null : trimmed;
+    }
+
+    private String normalizeSupplier(Product product) {
+        return product.getSupplierCompany() == null || product.getSupplierCompany().isBlank()
+                ? "Без поставщика"
+                : product.getSupplierCompany();
+    }
+
+    private ReceiptItemForm buildReceiptItem() {
+        ReceiptItemForm item = new ReceiptItemForm();
+        item.setQuantity(1);
+        item.setPurchasePrice(0);
+        item.setMarkupPercentage(0);
+        return item;
+    }
+
+    private boolean isEmptyReceiptItem(ReceiptItemForm item) {
+        if (item == null) {
+            return true;
+        }
+        return item.getProductId() == null
+                && (item.getQuantity() == null || item.getQuantity() == 0)
+                && (item.getPurchasePrice() == null || item.getPurchasePrice() == 0)
+                && (item.getMarkupPercentage() == null || item.getMarkupPercentage() == 0);
+    }
+}

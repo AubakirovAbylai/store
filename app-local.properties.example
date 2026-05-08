@@ -1,0 +1,11 @@
+spring.datasource.username=postgres
+spring.datasource.password=your_database_password
+
+# Стартовый администратор создается автоматически при первом запуске
+app.auth.username=admin
+app.auth.password=change_me
+
+# Карточка магазина / клиента
+app.store.name=Мой магазин
+app.store.tenant-code=my-store
+app.store.billing-email=owner@example.com

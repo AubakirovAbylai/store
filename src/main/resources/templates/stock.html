@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Остатки</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a class="active" th:href="@{/stock}">Остатки</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Склад</span>
+            <h1>Остатки товаров</h1>
+            <p>Короткая страница со списком товаров и текущими остатками.</p>
+        </div>
+    </section>
+
+    <article class="panel wide-panel">
+        <div class="panel-head">
+            <h2>Текущие остатки</h2>
+            <span class="muted" th:text="|${#lists.size(itemViews)} товаров|"></span>
+        </div>
+        <div th:if="${#lists.isEmpty(itemViews)}" class="empty-state">Пока нет товаров.</div>
+        <div th:unless="${#lists.isEmpty(itemViews)}" class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Штрихкод</th>
+                    <th>Поставщик</th>
+                    <th>Остаток</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="view : ${itemViews}">
+                    <td>
+                        <strong th:text="${view.item.name}"></strong>
+                        <div class="inline-meta">
+                            <span class="soft-badge" th:text="${view.item.category != null ? view.item.category.name : 'Без категории'}"></span>
+                        </div>
+                    </td>
+                    <td th:text="${view.item.barcode ?: 'Не указан'}"></td>
+                    <td th:text="${view.item.supplier ?: 'Без поставщика'}"></td>
+                    <td th:text="|${view.currentStock} ${view.item.unit ?: 'шт'}|" class="text-bold"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+</main>
+</body>
+</html>

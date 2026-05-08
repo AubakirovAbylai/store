@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Выручка</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a class="active" th:href="@{/sales}">Выручка</a>
+    </nav>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Финансы</span>
+            <h1>Выручка за день</h1>
+            <p>Записывайте общую сумму выручки за каждый день. Можно добавить комментарий для уточнения.</p>
+        </div>
+        <div th:if="${message}" class="flash success" th:text="${message}"></div>
+    </section>
+
+    <article class="panel wide-panel">
+        <h2>Добавить выручку</h2>
+        <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+        <form th:action="@{/sales}" th:object="${saleForm}" method="post" class="full-width-form">
+                <div class="form-row">
+                    <label class="form-group">
+                        <span>Дата продажи</span>
+                        <input type="date" th:field="*{soldOn}" required class="form-control-large">
+                        <small class="field-error" th:if="${#fields.hasErrors('soldOn')}" th:errors="*{soldOn}"></small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Сумма выручки (₸)</span>
+                        <input type="number" th:field="*{totalAmount}" min="1" step="1" required class="form-control-large">
+                        <small class="field-error" th:if="${#fields.hasErrors('totalAmount')}" th:errors="*{totalAmount}"></small>
+                    </label>
+                </div>
+
+                <label class="form-group full-width">
+                    <span>Комментарий (необязательно)</span>
+                    <textarea th:field="*{comment}" rows="3" placeholder="Например: Выручка за субботу, основные продажи: молоко, хлеб" class="form-control-large"></textarea>
+                </label>
+
+                <div class="form-actions">
+                    <button type="submit" class="primary-button">Сохранить выручку</button>
+                </div>
+            </form>
+        </article>
+
+        <article class="panel">
+            <div class="panel-head">
+                <h2>История выручки</h2>
+                <span class="muted" th:text="|${#lists.size(sales)} записей|"></span>
+            </div>
+            <div th:if="${#lists.isEmpty(sales)}" class="empty-state">Пока нет записей о выручке.</div>
+            <div th:unless="${#lists.isEmpty(sales)}" class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Дата</th>
+                        <th>Сумма</th>
+                        <th>Комментарий</th>
+                        <th>Добавлено</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="sale : ${sales}">
+                        <td th:text="${sale.soldOn}"></td>
+                        <td th:text="|${sale.totalAmount} ₸|" class="text-bold"></td>
+                        <td>
+                            <span th:text="${sale.comment != null && !sale.comment.isEmpty() ? sale.comment : '—'}"></span>
+                        </td>
+                        <td th:text="${#temporals.format(sale.createdAt, 'dd.MM HH:mm')}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>
+    </div>
+</main>
+</body>
+</html>

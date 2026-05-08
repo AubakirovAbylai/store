@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Админ-панель</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand" th:text="${currentSubscription != null ? currentSubscription.storeName : 'Лавка'}">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+        <a class="active" th:href="@{/admin}">Админ</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="status-pill"
+              th:if="${currentSubscription != null}"
+              th:classappend="${currentSubscription.status == 'ACTIVE' ? ' success' : (currentSubscription.status == 'TRIAL' ? ' warning' : ' danger')}"
+              th:text="|${currentSubscription.planName} / ${currentSubscription.status}|"></span>
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Администрирование</span>
+            <h1>Аккаунты и подписка</h1>
+            <p>Публичной регистрации нет. Новые аккаунты создаются только администратором, а здесь можно видеть число клиентов и управлять доступами.</p>
+        </div>
+    </section>
+
+    <div th:if="${message}" class="flash success" th:text="${message}"></div>
+
+    <section class="stats-grid">
+        <article class="stat-card accent-card">
+            <span>Клиентов</span>
+            <strong th:text="${clientCount}"></strong>
+            <small>Количество клиентских магазинов в системе</small>
+        </article>
+        <article class="stat-card">
+            <span>Аккаунтов</span>
+            <strong th:text="${totalUsersCount}"></strong>
+            <small>Всего созданных пользователей</small>
+        </article>
+        <article class="stat-card">
+            <span>Активных</span>
+            <strong th:text="${activeUsersCount}"></strong>
+            <small>С доступом в приложение</small>
+        </article>
+        <article class="stat-card">
+            <span>Активная сессия</span>
+            <strong>1</strong>
+            <small>Одновременно работать может только один человек</small>
+        </article>
+    </section>
+
+    <section class="split-layout">
+        <article class="panel">
+            <div class="panel-head">
+                <h2>Аккаунты</h2>
+                <span class="muted">Создание доступно только администратору</span>
+            </div>
+            <div th:if="${userPageError}" class="flash error" th:text="${userPageError}"></div>
+            <div th:if="${#lists.isEmpty(users)}" class="empty-state">Пользователей пока нет.</div>
+            <div th:unless="${#lists.isEmpty(users)}" class="table-wrap">
+                <table>
+                    <thead>
+                    <tr>
+                        <th>Имя</th>
+                        <th>Логин</th>
+                        <th>Роль</th>
+                        <th>Статус</th>
+                        <th></th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="user : ${users}">
+                        <td th:text="${user.fullName}"></td>
+                        <td th:text="${user.username}"></td>
+                        <td th:text="${user.role}"></td>
+                        <td>
+                            <span class="status-pill" th:classappend="${user.enabled ? ' success' : ' danger'}" th:text="${user.enabled ? 'ACTIVE' : 'DISABLED'}"></span>
+                        </td>
+                        <td>
+                            <a th:href="@{/admin(editUser=${user.id})}">Изменить</a>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </article>
+
+        <article class="panel form-panel">
+            <h2 th:text="${editingUserId != null ? 'Редактирование аккаунта' : 'Новый аккаунт'}"></h2>
+            <p class="form-panel-copy">Добавляй администраторов, менеджеров и кассиров только отсюда. Самостоятельной регистрации для клиентов и сотрудников нет.</p>
+            <form th:action="${editingUserId != null ? '/admin/users/' + editingUserId : '/admin/users'}" th:object="${userForm}" method="post" class="full-width-form">
+                <div class="form-row">
+                    <label class="form-group">
+                        <span>Имя</span>
+                        <input type="text" th:field="*{fullName}" placeholder="Например, Администратор магазина">
+                        <small class="field-error" th:if="${#fields.hasErrors('fullName')}" th:errors="*{fullName}"></small>
+                    </label>
+
+                    <label class="form-group">
+                        <span>Логин</span>
+                        <input type="text" th:field="*{username}" placeholder="Например, cashier_1">
+                        <small class="field-error" th:if="${#fields.hasErrors('username')}" th:errors="*{username}"></small>
+                    </label>
+                </div>
+
+                <div class="form-row">
+                    <label class="form-group">
+                        <span th:text="${editingUserId != null ? 'Новый пароль' : 'Пароль'}"></span>
+                        <input type="password" th:field="*{password}" placeholder="Минимум 6 символов">
+                    </label>
+
+                    <label class="form-group">
+                        <span>Роль</span>
+                        <select th:field="*{role}">
+                            <option th:each="role : ${roleOptions}" th:value="${role}" th:text="${role}"></option>
+                        </select>
+                        <small class="field-error" th:if="${#fields.hasErrors('role')}" th:errors="*{role}"></small>
+                    </label>
+                </div>
+
+                <label class="form-group checkbox-row">
+                    <input type="checkbox" th:field="*{enabled}">
+                    <span>Аккаунт активен</span>
+                </label>
+
+                <div class="form-actions full-width">
+                    <button type="submit" class="primary-button" th:text="${editingUserId != null ? 'Сохранить аккаунт' : 'Создать аккаунт'}"></button>
+                    <a th:if="${editingUserId != null}" class="secondary-button" th:href="@{/admin}">Отмена</a>
+                </div>
+            </form>
+        </article>
+    </section>
+
+    <article class="panel wide-panel">
+        <h2>Подписка и карточка клиента</h2>
+        <div th:if="${subscriptionPageError}" class="flash error" th:text="${subscriptionPageError}"></div>
+        <form th:action="@{/admin/subscription}" th:object="${subscriptionForm}" method="post" class="full-width-form">
+            <div class="form-row">
+                <label class="form-group">
+                    <span>Название магазина</span>
+                    <input type="text" th:field="*{storeName}">
+                    <small class="field-error" th:if="${#fields.hasErrors('storeName')}" th:errors="*{storeName}"></small>
+                </label>
+
+                <label class="form-group">
+                    <span>Код клиента</span>
+                    <input type="text" th:field="*{tenantCode}" placeholder="my-store">
+                    <small class="field-error" th:if="${#fields.hasErrors('tenantCode')}" th:errors="*{tenantCode}"></small>
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="form-group">
+                    <span>Тариф</span>
+                    <input type="text" th:field="*{planName}" placeholder="START / PRO / ENTERPRISE">
+                    <small class="field-error" th:if="${#fields.hasErrors('planName')}" th:errors="*{planName}"></small>
+                </label>
+
+                <label class="form-group">
+                    <span>Статус</span>
+                    <select th:field="*{status}">
+                        <option th:each="statusOption : ${subscriptionStatusOptions}" th:value="${statusOption}" th:text="${statusOption}"></option>
+                    </select>
+                    <small class="field-error" th:if="${#fields.hasErrors('status')}" th:errors="*{status}"></small>
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="form-group">
+                    <span>Доступ</span>
+                    <input type="hidden" th:field="*{maxUsers}">
+                    <div class="form-hint-card">
+                        <span>Аккаунты без лимита</span>
+                        <small>Пользователей можно создавать без ограничения, но вход одновременно разрешен только в одной активной сессии.</small>
+                    </div>
+                </label>
+
+                <label class="form-group">
+                    <span>Email для биллинга</span>
+                    <input type="email" th:field="*{billingEmail}" placeholder="owner@example.com">
+                    <small class="field-error" th:if="${#fields.hasErrors('billingEmail')}" th:errors="*{billingEmail}"></small>
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="form-group">
+                    <span>Дата начала</span>
+                    <input type="date" th:field="*{startedOn}">
+                    <small class="field-error" th:if="${#fields.hasErrors('startedOn')}" th:errors="*{startedOn}"></small>
+                </label>
+
+                <label class="form-group">
+                    <span>Дата окончания</span>
+                    <input type="date" th:field="*{expiresOn}">
+                    <small class="field-error" th:if="${#fields.hasErrors('expiresOn')}" th:errors="*{expiresOn}"></small>
+                </label>
+            </div>
+
+            <label class="form-group checkbox-row">
+                <input type="checkbox" th:field="*{barcodeEnabled}">
+                <span>Штрихкоды разрешены в приложении</span>
+            </label>
+
+            <div class="form-actions full-width">
+                <button type="submit" class="primary-button">Сохранить подписку</button>
+            </div>
+        </form>
+    </article>
+</main>
+</body>
+</html>

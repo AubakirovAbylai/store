@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Вход</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="login-page">
+<main class="login-shell">
+    <section class="login-card">
+        <div class="login-intro">
+            <span class="eyebrow">Личный доступ</span>
+            <h1>Вход в магазин</h1>
+            <p class="muted">Приложение закрыто для посторонних. Войди под своим логином и паролем.</p>
+        </div>
+
+        <div th:if="${param.error}" class="flash error">Неверный логин или пароль</div>
+        <div th:if="${param.busy}" class="flash error">В приложении уже есть активная сессия. Сначала выйди на другом устройстве или в другой вкладке.</div>
+        <div th:if="${param.logout}" class="flash success">Выход выполнен</div>
+
+        <form th:action="@{/login}" method="post" class="form-grid login-form">
+            <label class="full-width">
+                Логин
+                <input type="text" name="username" autocomplete="username">
+            </label>
+
+            <label class="full-width">
+                Пароль
+                <input type="password" name="password" autocomplete="current-password">
+            </label>
+
+            <div class="form-actions full-width">
+                <button type="submit" class="primary-button wide-button">Войти</button>
+            </div>
+        </form>
+    </section>
+</main>
+</body>
+</html>

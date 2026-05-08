@@ -1,0 +1,132 @@
+databaseChangeLog:
+  - changeSet:
+      id: 004-create-categories-table
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: categories
+      changes:
+        - createTable:
+            tableName: categories
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: name
+                  type: varchar(80)
+                  constraints:
+                    nullable: false
+                    unique: true
+              - column:
+                  name: description
+                  type: varchar(200)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+              - column:
+                  name: updated_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: categories
+            indexName: idx_categories_name
+            columns:
+              - column:
+                  name: name
+
+  - changeSet:
+      id: 005-update-items-add-category-id
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: items
+        - not:
+            - columnExists:
+                tableName: items
+                columnName: category_id
+      changes:
+        - addColumn:
+            tableName: items
+            columns:
+              - column:
+                  name: category_id
+                  type: bigint
+        - addForeignKeyConstraint:
+            constraintName: fk_items_category_id
+            baseTableName: items
+            baseColumnNames: category_id
+            referencedTableName: categories
+            referencedColumnNames: id
+        - createIndex:
+            tableName: items
+            indexName: idx_items_category_id
+            columns:
+              - column:
+                  name: category_id
+
+  - changeSet:
+      id: 006-migrate-old-categories-to-new
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - columnExists:
+            tableName: items
+            columnName: category
+        - tableExists:
+            tableName: categories
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              -- Создаем категории из существующих значений
+              INSERT INTO categories (name, created_at, updated_at)
+              SELECT DISTINCT category, NOW(), NOW()
+              FROM items 
+              WHERE category IS NOT NULL AND category != ''
+              ON CONFLICT (name) DO NOTHING;
+              
+              -- Обновляем category_id в items
+              UPDATE items i
+              SET category_id = c.id
+              FROM categories c
+              WHERE i.category = c.name;
+              
+              -- Удаляем старую колонку category (опционально, можно оставить для обратной совместимости)
+              -- ALTER TABLE items DROP COLUMN category;
+
+  - changeSet:
+      id: 007-add-default-categories
+      author: system
+      runOnChange: true
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: categories
+        - sqlCheck:
+            expectedResult: 0
+            sql: SELECT COUNT(*) FROM categories
+      changes:
+        - sql:
+            dbms: postgresql
+            sql: |
+              INSERT INTO categories (name, description, created_at, updated_at) VALUES
+              ('Продукты питания', 'Пищевые продукты', NOW(), NOW()),
+              ('Напитки', 'Напитки и жидкости', NOW(), NOW()),
+              ('Хозтовары', 'Хозяйственные товары', NOW(), NOW()),
+              ('Канцелярия', 'Канцелярские принадлежности', NOW(), NOW()),
+              ('Бытовая техника', 'Техника для дома', NOW(), NOW())
+              ON CONFLICT (name) DO NOTHING;

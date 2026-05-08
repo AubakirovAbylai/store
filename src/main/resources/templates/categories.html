@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Категории товаров</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/stock}">Остатки</a>
+        <a class="active" th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Каталог</span>
+            <h1>Категории товаров</h1>
+            <p>Управляйте категориями для группировки товаров. Категория может быть назначена товару при создании или редактировании.</p>
+        </div>
+        <div th:if="${message}" class="flash success" th:text="${message}"></div>
+    </section>
+
+    <article class="panel wide-panel">
+        <h2 th:text="${editingCategoryId == null ? 'Новая категория' : 'Изменить категорию'}"></h2>
+        <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+        <form th:action="${editingCategoryId != null ? '/categories/' + editingCategoryId : '/categories'}"
+              th:object="${categoryForm}" method="post" class="full-width-form">
+            <label class="form-group">
+                <span>Название категории</span>
+                <input type="text" th:field="*{name}" required maxlength="80" class="form-control-large">
+                <small class="field-error" th:if="${#fields.hasErrors('name')}" th:errors="*{name}"></small>
+            </label>
+
+            <label class="form-group">
+                <span>Описание (необязательно)</span>
+                <textarea th:field="*{description}" rows="3" maxlength="200"
+                          placeholder="Краткое описание категории" class="form-control-large"></textarea>
+            </label>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-button"
+                        th:text="${editingCategoryId == null ? 'Создать категорию' : 'Сохранить изменения'}"></button>
+                <a th:if="${editingCategoryId != null}" th:href="@{/categories}" class="secondary-button">Отмена</a>
+            </div>
+        </form>
+    </article>
+
+    <article class="panel wide-panel">
+        <div class="panel-head">
+            <h2>Все категории</h2>
+            <span class="muted" th:text="|${#lists.size(categories)} записей|"></span>
+        </div>
+        <div th:if="${#lists.isEmpty(categories)}" class="empty-state">Категорий пока нет. Создайте первую.</div>
+        <div th:unless="${#lists.isEmpty(categories)}" class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Название</th>
+                    <th>Описание</th>
+                    <th>Товаров</th>
+                    <th>Действия</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="category : ${categories}">
+                    <td>
+                        <strong th:text="${category.name}"></strong>
+                    </td>
+                    <td>
+                        <span class="muted" th:text="${category.description != null && !category.description.isBlank() ? category.description : '—'}"></span>
+                    </td>
+                    <td th:text="${categoryItemCounts[category.id] ?: 0}"></td>
+                    <td class="actions">
+                        <a th:href="@{/categories/{id}/edit(id=${category.id})}" class="secondary-button small">Изменить</a>
+                        <form th:action="@{/categories/{id}/delete(id=${category.id})}" method="post" style="display: inline;">
+                            <button type="submit" class="danger-button small"
+                                    th:disabled="${(categoryItemCounts[category.id] ?: 0) > 0}"
+                                    title="Нельзя удалить категорию с товарами"
+                                    onclick="return confirm('Удалить категорию «' + '[[${category.name}]]' + '»?')">Удалить</button>
+                        </form>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+</main>
+
+<script>
+    // Автоматический фокус на поле ввода названия
+    document.addEventListener('DOMContentLoaded', function() {
+        const nameInput = document.querySelector('input[name="name"]');
+        if (nameInput) {
+            nameInput.focus();
+        }
+    });
+</script>
+</body>
+</html>

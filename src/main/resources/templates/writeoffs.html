@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Списание товаров</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script defer th:src="@{/js/scanner-input.js}"></script>
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/stock}">Остатки</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a class="active" th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a th:href="@{/sales/pos}">Касса</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container">
+    <section class="page-head">
+        <div>
+            <span class="eyebrow">Склад</span>
+            <h1>Списание товаров</h1>
+            <p>Используй этот раздел для порчи, боя, срока годности и других случаев, когда товар нужно убрать из остатка.</p>
+        </div>
+    </section>
+
+    <div th:if="${message}" class="flash success" th:text="${message}"></div>
+
+    <article class="panel wide-panel">
+        <h2>Новое списание</h2>
+        <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+        <div th:if="${#lists.isEmpty(itemViews)}" class="empty-state">Сначала добавьте товары в каталог.</div>
+        <form th:unless="${#lists.isEmpty(itemViews)}" th:action="@{/write-offs}" th:object="${writeOffForm}" method="post" class="full-width-form">
+            <div class="form-row wide-choice-row-3">
+                <label class="form-group">
+                    <span>Дата списания</span>
+                    <input type="date" th:field="*{writtenOffOn}" id="writeoff-date-input" required>
+                    <small class="field-error" th:if="${#fields.hasErrors('writtenOffOn')}" th:errors="*{writtenOffOn}"></small>
+                </label>
+
+                <label class="form-group">
+                    <span>Сканер / штрихкод</span>
+                    <input type="text" id="writeoff-barcode-input" placeholder="Сканируй товар для списания">
+                    <small id="writeoff-barcode-status" class="scan-result">Штрихкод найдет товар и подставит его в форму.</small>
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="form-group full-width">
+                    <span>Товар</span>
+                    <select th:field="*{itemId}" id="writeoff-item-select" required>
+                        <option value="">Выберите товар</option>
+                        <option th:each="view : ${itemViews}"
+                            th:value="${view.item.id}"
+                                th:attr="data-barcode=${view.item.barcode},data-stock=${view.currentStock},data-unit=${view.item.unit}"
+                                th:text="${view.item.name + ' (' + (view.item.unit != null ? view.item.unit : 'шт') + ')'}"></option>
+                    </select>
+                    <small class="field-error" th:if="${#fields.hasErrors('itemId')}" th:errors="*{itemId}"></small>
+                    <small id="writeoff-item-meta" class="muted">Выберите товар или сканируйте штрихкод.</small>
+                </label>
+
+                <label class="form-group">
+                    <span>Количество</span>
+                    <input type="number" th:field="*{quantity}" min="1" step="1" required>
+                    <small class="field-error" th:if="${#fields.hasErrors('quantity')}" th:errors="*{quantity}"></small>
+                </label>
+            </div>
+
+            <div class="form-row">
+                <label class="form-group">
+                    <span>Причина</span>
+                    <select th:field="*{reason}">
+                        <option th:each="reason : ${writeOffReasons}" th:value="${reason}" th:text="${reason}"></option>
+                    </select>
+                    <small class="field-error" th:if="${#fields.hasErrors('reason')}" th:errors="*{reason}"></small>
+                </label>
+
+                <label class="form-group">
+                    <span>Комментарий</span>
+                    <textarea th:field="*{comment}" rows="2" placeholder="Например, разбилась упаковка или товар использован внутри"></textarea>
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="primary-button">Сохранить списание</button>
+            </div>
+        </form>
+    </article>
+
+    <article class="panel wide-panel">
+        <div class="panel-head">
+            <h2>История списаний</h2>
+            <span class="muted" th:text="|${#lists.size(writeOffs)} записей|"></span>
+        </div>
+        <div th:if="${#lists.isEmpty(writeOffs)}" class="empty-state">Пока нет списаний.</div>
+        <div th:unless="${#lists.isEmpty(writeOffs)}" class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Товар</th>
+                    <th>Причина</th>
+                    <th>Кол-во</th>
+                    <th>Комментарий</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="writeOff : ${writeOffs}">
+                    <td th:text="${writeOff.writtenOffOn}"></td>
+                    <td>
+                        <strong th:text="${writeOff.item.name}"></strong>
+                        <div class="inline-meta">
+                            <span class="soft-badge" th:text="${writeOff.item.category != null ? writeOff.item.category.name : 'Без категории'}"></span>
+                            <span class="muted" th:text="${writeOff.item.barcode ?: 'Без штрихкода'}"></span>
+                        </div>
+                    </td>
+                    <td th:text="${writeOff.reason}"></td>
+                    <td th:text="|-${writeOff.quantity} ${writeOff.item.unit ?: 'шт'}|"></td>
+                    <td th:text="${writeOff.comment != null && !writeOff.comment.isBlank() ? writeOff.comment : '—'}"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+</main>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const barcodeInput = document.getElementById('writeoff-barcode-input');
+    const barcodeStatus = document.getElementById('writeoff-barcode-status');
+    const dateInput = document.getElementById('writeoff-date-input');
+    const itemSelect = document.getElementById('writeoff-item-select');
+    const itemMeta = document.getElementById('writeoff-item-meta');
+
+    function normalizeBarcode(value) {
+        return window.StoreScanner ? window.StoreScanner.normalize(value) : (value || '').trim().toUpperCase();
+    }
+
+    function setBarcodeMessage(text, type) {
+        if (!barcodeStatus) {
+            return;
+        }
+        barcodeStatus.textContent = text;
+        barcodeStatus.className = 'scan-result' + (type ? ' ' + type : '');
+    }
+
+    function updateItemMeta() {
+        const selectedOption = itemSelect?.selectedOptions?.[0];
+        if (!selectedOption || !selectedOption.value) {
+            itemMeta.textContent = 'Выберите товар или сканируйте штрихкод.';
+            return;
+        }
+        const stock = selectedOption.dataset.stock || '0';
+        const unit = selectedOption.dataset.unit || 'шт';
+        itemMeta.textContent = `Остаток: ${stock} ${unit}.`;
+    }
+
+    function applyBarcodeSelection() {
+        const barcode = normalizeBarcode(barcodeInput?.value);
+        if (!barcode || !itemSelect) {
+            return;
+        }
+
+        const option = Array.from(itemSelect.options).find(candidate => normalizeBarcode(candidate.dataset.barcode) === barcode);
+        if (!option) {
+            setBarcodeMessage('Товар с таким штрихкодом не найден.', 'danger');
+            return;
+        }
+
+        itemSelect.value = option.value;
+        updateItemMeta();
+        setBarcodeMessage('Товар найден и подставлен в форму.', 'success');
+    }
+
+    itemSelect?.addEventListener('change', updateItemMeta);
+    window.StoreScanner?.attachBarcodeNormalizer(barcodeInput);
+    window.StoreScanner?.attach(barcodeInput, { onEnter: applyBarcodeSelection, onScan: applyBarcodeSelection, scanDelay: 60 });
+    barcodeInput?.addEventListener('change', applyBarcodeSelection);
+    if (dateInput && !dateInput.value) {
+        dateInput.value = new Date().toISOString().slice(0, 10);
+    }
+    updateItemMeta();
+});
+</script>
+</body>
+</html>

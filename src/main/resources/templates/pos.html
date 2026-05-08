@@ -1,0 +1,480 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Режим кассы</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <script defer th:src="@{/js/scanner-input.js}"></script>
+</head>
+<body class="pos-page">
+<header class="topbar pos-topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a th:href="@{/stock}">Остатки</a>
+        <a th:href="@{/categories}">Категории</a>
+        <a th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/write-offs}">Списание</a>
+        <a th:href="@{/sales}">Продажи</a>
+        <a class="active" th:href="@{/sales/pos}">Режим кассы</a>
+    </nav>
+    <div class="topbar-actions">
+        <span class="user-chip" th:if="${currentUsername}" th:text="${currentUsername}"></span>
+        <form th:if="${currentUsername}" th:action="@{/logout}" method="post" class="inline-logout">
+            <button type="submit" class="secondary-button">Выйти</button>
+        </form>
+    </div>
+</header>
+
+<main class="container pos-container">
+    <section class="pos-shell">
+        <article class="panel pos-main-panel">
+            <div class="pos-header-block">
+                <div>
+                    <span class="eyebrow">Касса</span>
+                    <h1>Сканируй и пробивай</h1>
+                    <p>Фокус сразу на сканере. Штрихкод мгновенно находит товар, добавляет его в корзину и пересчитывает сумму.</p>
+                </div>
+                <div class="pos-total-card">
+                    <span>Итого</span>
+                    <strong id="sale-document-total">0 ₸</strong>
+                    <small id="last-scanned-price">Цена появится после первого сканирования</small>
+                </div>
+            </div>
+
+            <div th:if="${message}" class="flash success" th:text="${message}"></div>
+            <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+            <div th:if="${#lists.isEmpty(itemViews)}" class="empty-state">Сначала добавь товары и приходы.</div>
+
+            <form th:unless="${#lists.isEmpty(itemViews)}" th:action="@{/sales(pos=true)}" th:object="${saleForm}" method="post" id="sale-form" class="pos-form">
+                <div class="pos-toolbar">
+                    <label class="form-group pos-date-group">
+                        <span>Дата продажи</span>
+                        <input type="date" th:field="*{soldOn}" id="sale-date-input">
+                    </label>
+
+                    <label class="form-group pos-scan-group">
+                        <span>Сканер / штрихкод</span>
+                        <input type="text" id="sale-barcode-input" class="pos-scan-input" placeholder="Сканируй товар">
+                        <small id="sale-barcode-status" class="scan-result">Сканируй товар, он сразу попадет в корзину.</small>
+                    </label>
+
+                    <div class="pos-actions">
+                        <button type="button" class="secondary-button" id="clear-sale-cart">Новый клиент</button>
+                        <button type="submit" class="primary-button pos-submit" id="confirm-sale-button">Подтвердить оплату</button>
+                    </div>
+                </div>
+
+                <div class="preview-card pos-last-item-card">
+                    <span>Последний товар</span>
+                    <strong id="last-scanned-name">Ожидание сканирования</strong>
+                    <small>После скана товар сразу появится в корзине</small>
+                </div>
+
+                <label class="form-group full-width">
+                    <span>Комментарий</span>
+                    <textarea th:field="*{comment}" rows="2" placeholder="Например, вечерняя смена"></textarea>
+                </label>
+
+                <div id="sale-items-container" class="pos-cart-list">
+                    <div class="pos-cart-row" th:each="item, iter : *{items}" th:attr="data-index=${iter.index}">
+                        <div class="pos-cart-title">
+                            <select th:name="|items[${iter.index}].itemId|" class="sale-product-select">
+                                <option value="">Выберите товар</option>
+                                <option th:each="view : ${itemViews}"
+                                        th:value="${view.item.id}"
+                                        th:selected="${item.itemId == view.item.id}"
+                                        th:attr="data-barcode=${view.item.barcode},data-price=${view.currentSalePrice},data-stock=${view.currentStock},data-unit=${view.item.unit}"
+                                        th:text="${view.item.name + ' (' + (view.item.unit != null ? view.item.unit : 'шт') + ')'}">
+                                </option>
+                            </select>
+                        </div>
+
+                        <label class="pos-qty-box">
+                            <span>Кол-во</span>
+                            <input type="number" min="1" step="1" th:name="|items[${iter.index}].quantity|" th:value="${item.quantity ?: 1}" class="sale-quantity-input">
+                        </label>
+
+                        <div class="pos-price-box">
+                            <span>Цена</span>
+                            <input type="number" min="1" step="1" readonly th:name="|items[${iter.index}].unitPrice|" th:value="${item.unitPrice}" class="sale-price-input">
+                        </div>
+
+                        <div class="pos-stock-box">
+                            <span>Остаток</span>
+                            <strong class="sale-line-stock">0</strong>
+                        </div>
+
+                        <div class="pos-line-total-box">
+                            <span>Сумма</span>
+                            <strong class="sale-line-total">0 ₸</strong>
+                        </div>
+
+                        <button type="button" class="danger-button remove-sale-item">Убрать</button>
+                    </div>
+                </div>
+            </form>
+        </article>
+    </section>
+</main>
+
+<template id="sale-item-template">
+    <div class="pos-cart-row" data-index="__INDEX__">
+        <div class="pos-cart-title">
+            <select name="items[__INDEX__].itemId" class="sale-product-select">
+                <option value="">Выберите товар</option>
+                <option th:each="view : ${itemViews}"
+                        th:value="${view.item.id}"
+                        th:attr="data-barcode=${view.item.barcode},data-price=${view.currentSalePrice},data-stock=${view.currentStock},data-unit=${view.item.unit}"
+                        th:text="${view.item.name + ' (' + (view.item.unit != null ? view.item.unit : 'шт') + ')'}">
+                </option>
+            </select>
+        </div>
+
+        <label class="pos-qty-box">
+            <span>Кол-во</span>
+            <input type="number" min="1" step="1" name="items[__INDEX__].quantity" value="1" class="sale-quantity-input">
+        </label>
+
+        <div class="pos-price-box">
+            <span>Цена</span>
+            <input type="number" min="1" step="1" readonly name="items[__INDEX__].unitPrice" value="0" class="sale-price-input">
+        </div>
+
+        <div class="pos-stock-box">
+            <span>Остаток</span>
+            <strong class="sale-line-stock">0</strong>
+        </div>
+
+        <div class="pos-line-total-box">
+            <span>Сумма</span>
+            <strong class="sale-line-total">0 ₸</strong>
+        </div>
+
+        <button type="button" class="danger-button remove-sale-item">Убрать</button>
+    </div>
+</template>
+
+<script>
+    const saleItemsContainer = document.getElementById('sale-items-container');
+    const saleItemTemplate = document.getElementById('sale-item-template');
+    const saleTotal = document.getElementById('sale-document-total');
+    const saleBarcodeInput = document.getElementById('sale-barcode-input');
+    const saleBarcodeStatus = document.getElementById('sale-barcode-status');
+    const saleDateInput = document.getElementById('sale-date-input');
+    const lastScannedName = document.getElementById('last-scanned-name');
+    const lastScannedPrice = document.getElementById('last-scanned-price');
+    const clearSaleCartButton = document.getElementById('clear-sale-cart');
+    const saleForm = document.getElementById('sale-form');
+    const confirmSaleButton = document.getElementById('confirm-sale-button');
+    let scannerBuffer = '';
+    let scannerTimer = null;
+    let scannerLastKeyAt = 0;
+
+    function normalizeBarcode(value) {
+        return window.StoreScanner ? window.StoreScanner.normalize(value) : (value || '').trim().toUpperCase();
+    }
+
+    function setSaleBarcodeMessage(text, type) {
+        if (!saleBarcodeStatus) {
+            return;
+        }
+        saleBarcodeStatus.textContent = text;
+        saleBarcodeStatus.className = 'scan-result' + (type ? ' ' + type : '');
+    }
+
+    function findOptionByBarcode(barcode) {
+        if (!barcode) {
+            return null;
+        }
+
+        const options = saleItemsContainer.querySelectorAll('.sale-product-select option');
+        return Array.from(options).find(option => normalizeBarcode(option.dataset.barcode) === barcode) || null;
+    }
+
+    function resetScannerBuffer() {
+        scannerBuffer = '';
+        if (saleBarcodeInput) {
+            saleBarcodeInput.value = '';
+        }
+    }
+
+    function refreshScannerMirror() {
+        if (saleBarcodeInput) {
+            saleBarcodeInput.value = scannerBuffer;
+        }
+    }
+
+    function tryProcessBarcode(rawValue) {
+        const barcode = normalizeBarcode(rawValue);
+        if (!barcode) {
+            return;
+        }
+
+        const option = findOptionByBarcode(barcode);
+        if (!option) {
+            return false;
+        }
+
+        applySaleBarcode(barcode);
+        return true;
+    }
+
+    function updateSalePreview() {
+        if (!saleItemsContainer || !saleTotal) {
+            return;
+        }
+
+        let total = 0;
+        saleItemsContainer.querySelectorAll('.pos-cart-row').forEach(row => {
+            const quantity = Number(row.querySelector('.sale-quantity-input')?.value || 0);
+            const price = Number(row.querySelector('.sale-price-input')?.value || 0);
+            const selectedOption = row.querySelector('.sale-product-select')?.selectedOptions?.[0];
+            const stock = selectedOption?.dataset?.stock || '0';
+            const unit = selectedOption?.dataset?.unit || 'шт';
+            const lineTotal = quantity * price;
+
+            row.querySelector('.sale-line-total').textContent = lineTotal.toLocaleString('ru-RU') + ' ₸';
+            row.querySelector('.sale-line-stock').textContent = `${stock} ${unit}`;
+            total += lineTotal;
+        });
+
+        saleTotal.textContent = total.toLocaleString('ru-RU') + ' ₸';
+        if (confirmSaleButton) {
+            confirmSaleButton.disabled = !hasSaleItems();
+        }
+    }
+
+    function hasSaleItems() {
+        return Array.from(saleItemsContainer.querySelectorAll('.pos-cart-row')).some(row => {
+            const itemId = row.querySelector('.sale-product-select')?.value;
+            const quantity = Number(row.querySelector('.sale-quantity-input')?.value || 0);
+            return !!itemId && quantity > 0;
+        });
+    }
+
+    function reindexSaleRows() {
+        saleItemsContainer.querySelectorAll('.pos-cart-row').forEach((row, index) => {
+            row.dataset.index = index;
+            row.querySelectorAll('input, select').forEach(control => {
+                control.name = control.name.replace(/items\[\d+]/, `items[${index}]`);
+            });
+        });
+    }
+
+    function syncSaleRow(row) {
+        const select = row.querySelector('.sale-product-select');
+        const priceInput = row.querySelector('.sale-price-input');
+        const selectedOption = select?.selectedOptions?.[0];
+        if (selectedOption && selectedOption.value) {
+            priceInput.value = selectedOption.dataset.price || 0;
+        }
+        updateSalePreview();
+    }
+
+    function bindSaleRow(row) {
+        row.querySelectorAll('input, select').forEach(control => {
+            control.addEventListener('input', () => updateSalePreview());
+            control.addEventListener('change', () => syncSaleRow(row));
+        });
+
+        row.querySelector('.remove-sale-item')?.addEventListener('click', () => {
+            row.remove();
+            reindexSaleRows();
+            ensureSingleEmptyRow();
+            updateSalePreview();
+            saleBarcodeInput?.focus();
+        });
+
+        syncSaleRow(row);
+    }
+
+    function addSaleRow() {
+        const index = saleItemsContainer.querySelectorAll('.pos-cart-row').length;
+        const html = saleItemTemplate.innerHTML.replace(/__INDEX__/g, String(index));
+        saleItemsContainer.insertAdjacentHTML('beforeend', html);
+        const row = saleItemsContainer.lastElementChild;
+        bindSaleRow(row);
+        return row;
+    }
+
+    function ensureSingleEmptyRow() {
+        if (!saleItemsContainer.querySelector('.pos-cart-row')) {
+            addSaleRow();
+        }
+    }
+
+    function clearSaleCart() {
+        saleItemsContainer.innerHTML = '';
+        addSaleRow();
+        lastScannedName.textContent = 'Ожидание сканирования';
+        lastScannedPrice.textContent = 'Цена появится после первого сканирования';
+        setSaleBarcodeMessage('Корзина очищена. Можно пробивать нового клиента.', 'success');
+        updateSalePreview();
+        saleBarcodeInput.value = '';
+        saleBarcodeInput.focus();
+    }
+
+    function applySaleBarcode(forcedBarcode) {
+        const barcode = normalizeBarcode(forcedBarcode || saleBarcodeInput?.value || scannerBuffer);
+        if (!barcode || !saleItemsContainer) {
+            return;
+        }
+
+        const existingRow = Array.from(saleItemsContainer.querySelectorAll('.pos-cart-row')).find(row => {
+            const selectedOption = row.querySelector('.sale-product-select')?.selectedOptions?.[0];
+            return normalizeBarcode(selectedOption?.dataset?.barcode) === barcode;
+        });
+
+        if (existingRow) {
+            const quantityInput = existingRow.querySelector('.sale-quantity-input');
+            quantityInput.value = String((Number(quantityInput.value) || 0) + 1);
+            syncSaleRow(existingRow);
+            const selectedOption = existingRow.querySelector('.sale-product-select').selectedOptions[0];
+            lastScannedName.textContent = selectedOption.textContent;
+            lastScannedPrice.textContent = `${selectedOption.dataset.price || 0} ₸, количество: ${quantityInput.value}`;
+            setSaleBarcodeMessage('Товар уже был в корзине, количество увеличено.', 'success');
+            resetScannerBuffer();
+            saleBarcodeInput.focus();
+            return;
+        }
+
+        let targetRow = Array.from(saleItemsContainer.querySelectorAll('.pos-cart-row'))
+            .find(row => !row.querySelector('.sale-product-select')?.value);
+        if (!targetRow) {
+            targetRow = addSaleRow();
+        }
+
+        const select = targetRow.querySelector('.sale-product-select');
+        const option = Array.from(select.options).find(candidate => normalizeBarcode(candidate.dataset.barcode) === barcode);
+        if (!option) {
+            setSaleBarcodeMessage('Товар с таким штрихкодом не найден.', 'danger');
+            return;
+        }
+
+        select.value = option.value;
+        targetRow.querySelector('.sale-quantity-input').value = '1';
+        syncSaleRow(targetRow);
+        lastScannedName.textContent = option.textContent;
+        lastScannedPrice.textContent = `${option.dataset.price || 0} ₸ за единицу`;
+        setSaleBarcodeMessage('Товар добавлен в корзину.', 'success');
+        resetScannerBuffer();
+        saleBarcodeInput.focus();
+    }
+
+    function scheduleScannerFinalize() {
+        clearTimeout(scannerTimer);
+        scannerTimer = setTimeout(() => {
+            if (!scannerBuffer) {
+                return;
+            }
+            if (!tryProcessBarcode(scannerBuffer)) {
+                setSaleBarcodeMessage('Товар с таким штрихкодом не найден.', 'danger');
+            }
+            resetScannerBuffer();
+        }, 45);
+    }
+
+    function captureScannerCharacter(char) {
+        const normalizedChar = normalizeBarcode(char);
+        if (!normalizedChar) {
+            return;
+        }
+
+        scannerBuffer += normalizedChar;
+        refreshScannerMirror();
+        if (!tryProcessBarcode(scannerBuffer)) {
+            scheduleScannerFinalize();
+        }
+    }
+
+    function handleGlobalScannerKeydown(event) {
+        if (event.ctrlKey || event.altKey || event.metaKey) {
+            return;
+        }
+
+        const now = Date.now();
+        const delta = scannerLastKeyAt ? now - scannerLastKeyAt : Number.MAX_SAFE_INTEGER;
+        if (scannerLastKeyAt && delta > 120) {
+            resetScannerBuffer();
+        }
+
+        if (event.key === 'Enter') {
+            if (scannerBuffer) {
+                event.preventDefault();
+                if (!tryProcessBarcode(scannerBuffer)) {
+                    setSaleBarcodeMessage('Товар с таким штрихкодом не найден.', 'danger');
+                }
+                resetScannerBuffer();
+            }
+            return;
+        }
+
+        if (event.key === 'Escape') {
+            resetScannerBuffer();
+            return;
+        }
+
+        if (event.key === 'Backspace') {
+            if (document.activeElement === saleBarcodeInput) {
+                event.preventDefault();
+                scannerBuffer = scannerBuffer.slice(0, -1);
+                refreshScannerMirror();
+            }
+            return;
+        }
+
+        if (event.key && event.key.length === 1) {
+            const isBarcodeFieldFocused = document.activeElement === saleBarcodeInput;
+            const isEditableField = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement?.tagName || '');
+            const isScannerLike = delta < 80 || isBarcodeFieldFocused;
+            scannerLastKeyAt = now;
+            if (isScannerLike || saleBarcodeInput?.matches(':focus')) {
+                event.preventDefault();
+                captureScannerCharacter(event.key);
+            } else if (!isEditableField) {
+                scannerLastKeyAt = now;
+            }
+        }
+    }
+
+    saleItemsContainer?.querySelectorAll('.pos-cart-row').forEach(bindSaleRow);
+    ensureSingleEmptyRow();
+    updateSalePreview();
+    window.StoreScanner?.attachBarcodeNormalizer(saleBarcodeInput);
+    document.addEventListener('keydown', handleGlobalScannerKeydown, true);
+    saleBarcodeInput?.addEventListener('input', event => {
+        scannerBuffer = normalizeBarcode(event.target.value);
+        refreshScannerMirror();
+        if (!tryProcessBarcode(scannerBuffer)) {
+            scheduleScannerFinalize();
+        }
+    });
+    clearSaleCartButton?.addEventListener('click', clearSaleCart);
+    if (saleDateInput && !saleDateInput.value) {
+        saleDateInput.value = new Date().toISOString().slice(0, 10);
+    }
+
+    saleForm?.addEventListener('keydown', event => {
+        if (event.key === 'Enter' && event.target.tagName !== 'TEXTAREA') {
+            event.preventDefault();
+        }
+    });
+
+    saleForm?.addEventListener('submit', event => {
+        if (!hasSaleItems()) {
+            event.preventDefault();
+            setSaleBarcodeMessage('Сначала добавь хотя бы один товар в корзину.', 'danger');
+            saleBarcodeInput?.focus();
+            return;
+        }
+
+        setSaleBarcodeMessage('Продажа подтверждается. Корзина будет сохранена после оплаты.', 'success');
+    });
+
+    saleBarcodeInput?.focus();
+</script>
+</body>
+</html>

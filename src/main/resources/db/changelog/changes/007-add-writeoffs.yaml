@@ -1,0 +1,62 @@
+databaseChangeLog:
+  - changeSet:
+      id: 007-create-write-offs
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - not:
+            - tableExists:
+                tableName: write_offs
+      changes:
+        - createTable:
+            tableName: write_offs
+            columns:
+              - column:
+                  name: id
+                  type: bigint
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: item_id
+                  type: bigint
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_write_offs_item_id
+                    references: items(id)
+              - column:
+                  name: quantity
+                  type: integer
+                  constraints:
+                    nullable: false
+              - column:
+                  name: reason
+                  type: varchar(80)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: written_off_on
+                  type: date
+                  constraints:
+                    nullable: false
+              - column:
+                  name: comment
+                  type: varchar(500)
+              - column:
+                  name: created_at
+                  type: timestamp
+                  constraints:
+                    nullable: false
+        - createIndex:
+            tableName: write_offs
+            indexName: idx_write_offs_item_id
+            columns:
+              - column:
+                  name: item_id
+        - createIndex:
+            tableName: write_offs
+            indexName: idx_write_offs_written_off_on
+            columns:
+              - column:
+                  name: written_off_on

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Приход</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body>
+<header class="topbar">
+    <div class="brand">Лавка</div>
+    <nav class="nav-links">
+        <a th:href="@{/}">Главная</a>
+        <a th:href="@{/items}">Товары</a>
+        <a class="active" th:href="@{/receipts}">Приход</a>
+        <a th:href="@{/sales}">Выручка</a>
+    </nav>
+</header>
+
+<main class="container">
+     <section class="page-head">
+        <div>
+            <span class="eyebrow">Склад</span>
+            <h1>Многотоварный приход</h1>
+            <p>В одном приходе можно добавить несколько товаров. Количество, цена закупки и наценка вводятся отдельно для каждой позиции.</p>
+        </div>
+        <div th:if="${message}" class="flash success" th:text="${message}"></div>
+    </section>
+
+    <article class="panel">
+        <div class="panel-head">
+            <h2>История приходов</h2>
+            <span class="muted" th:text="|${#lists.size(receipts)} записей|"></span>
+        </div>
+        <div th:if="${#lists.isEmpty(receipts)}" class="empty-state">Пока нет приходов.</div>
+        <div th:unless="${#lists.isEmpty(receipts)}" class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>Дата</th>
+                    <th>Поставщик</th>
+                    <th>Номенклатура</th>
+                    <th>Кол-во</th>
+                    <th>Закупка</th>
+                    <th>Сумма закупки</th>
+                    <th>Наценка</th>
+                    <th>Продажа</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="receipt : ${receipts}">
+                    <td th:text="${receipt.receivedOn}"></td>
+                    <td th:text="${receipt.supplierName ?: 'Без поставщика'}"></td>
+                    <td>
+                        <strong th:text="${receipt.item.name}"></strong>
+                        <div class="inline-meta">
+                                 <span class="soft-badge" th:text="${receipt.item.category?.name} ?: 'Без категории'"></span>
+                        </div>
+                    </td>
+                    <td th:text="|${receipt.quantity} ${receipt.item.unit}|"></td>
+                    <td th:text="|${receipt.purchasePrice} ₸|"></td>
+                    <td th:text="|${receipt.totalCost} ₸|"></td>
+                    <td th:text="|${receipt.markupPercentage} %|"></td>
+                    <td th:text="|${receipt.salePrice} ₸|"></td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+    </article>
+
+        <article class="panel">
+        <h2>Новый приход</h2>
+        <p class="form-panel-copy">Добавьте несколько товаров в одном приходе. Используйте кнопку "Добавить строку" для добавления новых позиций.</p>
+        <div th:if="${pageError}" class="flash error" th:text="${pageError}"></div>
+        <div th:if="${#lists.isEmpty(items)}" class="empty-state">Сначала добавь товары в списке.</div>
+        <form th:unless="${#lists.isEmpty(items)}" th:action="@{/receipts}" th:object="${receiptForm}" method="post" class="form-grid wide-form" id="receipt-form">
+                 <div class="form-row">
+                 <label class="form-group">
+                     <span>Тип прихода</span>
+                     <select th:field="*{receiptType}" id="receipt-type-filter" required>
+                         <option value="multiple">Многотоварный приход</option>
+                     </select>
+                     <small class="field-error" th:if="${#fields.hasErrors('receiptType')}" th:errors="*{receiptType}"></small>
+                 </label>
+
+                 <label class="form-group">
+                     <span>Дата прихода</span>
+                     <input type="date" th:field="*{receivedOn}" required>
+                     <small class="field-error" th:if="${#fields.hasErrors('receivedOn')}" th:errors="*{receivedOn}"></small>
+                 </label>
+             </div>
+
+            <label class="form-group full-width">
+                <span>Комментарий</span>
+                <textarea th:field="*{comment}" rows="2" placeholder="Например, поставка молочной продукции"></textarea>
+            </label>
+
+
+
+                <section class="receipt-items full-width">
+                    <div class="panel-head">
+                        <h3>Позиции прихода</h3>
+                        <button type="button" class="secondary-button" id="add-receipt-item">Добавить строку</button>
+                    </div>
+
+                    <div id="receipt-items-container" class="receipt-items-stack">
+                         <div class="receipt-item-row" th:each="item, iter : *{items}" th:attr="data-index=${iter.index}">
+                            <label>
+                                Позиция
+                                <select th:name="|items[${iter.index}].itemId|" class="receipt-product-select">
+                                    <option value="">Выбери товар</option>
+                                    <option th:each="itemOption : ${items}" 
+                                            th:value="${itemOption.id}" 
+                                            th:selected="${item.itemId == itemOption.id}"
+                                            th:text="${itemOption.name} + ' (' + (${itemOption.unit} ?: 'шт') + ')'"></option>
+                                </select>
+                            </label>
+
+                            <label>
+                                Количество
+                                <input type="number" min="1" step="1" th:name="|items[${iter.index}].quantity|" th:value="${item.quantity}" class="receipt-quantity-input">
+                            </label>
+
+                            <label>
+                                Закупка
+                                <input type="number" min="0" step="1" th:name="|items[${iter.index}].purchasePrice|" th:value="${item.purchasePrice}" class="receipt-purchase-input">
+                            </label>
+
+                            <label>
+                                Наценка, %
+                                <input type="number" min="0" step="1" th:name="|items[${iter.index}].markupPercentage|" th:value="${item.markupPercentage}" class="receipt-markup-input">
+                            </label>
+
+                            <div class="receipt-line-result">
+                                <span>Сумма закупки</span>
+                                <strong class="receipt-line-purchase-total">0 ₸</strong>
+                            </div>
+
+                            <div class="receipt-line-result">
+                                <span>Цена продажи</span>
+                                <strong class="receipt-line-sale-price">0 ₸</strong>
+                            </div>
+
+                            <div class="receipt-line-result">
+                                <span>Сумма продажи</span>
+                                <strong class="receipt-line-sale-total">0 ₸</strong>
+                            </div>
+
+                            <button type="button" class="danger-button remove-receipt-item">Убрать</button>
+                        </div>
+                    </div>
+
+                    <div class="preview-card full-width receipt-summary-card">
+                        <span>Итого по приходу</span>
+                        <strong id="receipt-document-total">0 ₸</strong>
+                    </div>
+                </section>
+
+                <div class="form-actions full-width">
+                    <button type="submit" class="primary-button">Сохранить приход</button>
+                </div>
+            </form>
+        </article>
+    </section>
+</main>
+
+<template id="receipt-item-template">
+    <div class="receipt-item-row" data-index="__INDEX__">
+        <label>
+            Позиция
+              <select name="items[__INDEX__].itemId" class="receipt-product-select">
+                 <option value="">Выбери товар</option>
+                 <option th:each="item : ${items}" 
+                         th:value="${item.id}" 
+                         th:text="${item.name} + ' (' + (${item.unit} ?: 'шт') + ')'"></option>
+             </select>
+        </label>
+
+        <label>
+            Количество
+            <input type="number" min="1" step="1" name="items[__INDEX__].quantity" value="1" class="receipt-quantity-input">
+        </label>
+
+        <label>
+            Закупка
+            <input type="number" min="0" step="1" name="items[__INDEX__].purchasePrice" value="0" class="receipt-purchase-input">
+        </label>
+
+        <label>
+            Наценка, %
+            <input type="number" min="0" step="1" name="items[__INDEX__].markupPercentage" value="0" class="receipt-markup-input">
+        </label>
+
+        <div class="receipt-line-result">
+            <span>Сумма закупки</span>
+            <strong class="receipt-line-purchase-total">0 ₸</strong>
+        </div>
+
+        <div class="receipt-line-result">
+            <span>Цена продажи</span>
+            <strong class="receipt-line-sale-price">0 ₸</strong>
+        </div>
+
+        <div class="receipt-line-result">
+            <span>Сумма продажи</span>
+            <strong class="receipt-line-sale-total">0 ₸</strong>
+        </div>
+
+        <button type="button" class="danger-button remove-receipt-item">Убрать</button>
+    </div>
+</template>
+
+<script>
+    const receiptTypeFilter = document.getElementById('receipt-type-filter');
+    const receiptItemsContainer = document.getElementById('receipt-items-container');
+    const receiptItemTemplate = document.getElementById('receipt-item-template');
+    const addReceiptItemButton = document.getElementById('add-receipt-item');
+    const receiptDocumentTotal = document.getElementById('receipt-document-total');
+
+    function filterReceiptProducts() {
+        // Функция фильтрации по поставщику удалена, так как нет поля поставщика
+    }
+
+    function updateReceiptPreview() {
+        if (!receiptItemsContainer || !receiptDocumentTotal) {
+            return;
+        }
+
+        let documentTotal = 0;
+        const rows = receiptItemsContainer.querySelectorAll('.receipt-item-row');
+        rows.forEach(row => {
+            const quantity = Number(row.querySelector('.receipt-quantity-input')?.value || 0);
+            const purchase = Number(row.querySelector('.receipt-purchase-input')?.value || 0);
+            const markup = Number(row.querySelector('.receipt-markup-input')?.value || 0);
+            const salePrice = purchase * (1 + markup / 100);
+            const purchaseTotal = quantity * purchase;
+            const saleTotal = quantity * salePrice;
+
+            row.querySelector('.receipt-line-purchase-total').textContent = purchaseTotal.toFixed(0) + ' ₸';
+            row.querySelector('.receipt-line-sale-price').textContent = salePrice.toFixed(0) + ' ₸';
+            row.querySelector('.receipt-line-sale-total').textContent = saleTotal.toFixed(0) + ' ₸';
+
+            documentTotal += purchaseTotal;
+        });
+
+        receiptDocumentTotal.textContent = documentTotal.toFixed(0) + ' ₸';
+    }
+
+    function reindexReceiptRows() {
+        const rows = receiptItemsContainer.querySelectorAll('.receipt-item-row');
+        rows.forEach((row, index) => {
+            row.dataset.index = index;
+            row.querySelectorAll('input, select').forEach(control => {
+                control.name = control.name.replace(/items\[\d+]/, `items[${index}]`);
+            });
+        });
+    }
+
+    function bindReceiptRow(row) {
+        row.querySelectorAll('input, select').forEach(control => {
+            control.addEventListener('input', updateReceiptPreview);
+            control.addEventListener('change', updateReceiptPreview);
+        });
+
+        row.querySelector('.remove-receipt-item')?.addEventListener('click', () => {
+            row.remove();
+            reindexReceiptRows();
+            updateReceiptPreview();
+        });
+    }
+
+    function addReceiptRow() {
+        const index = receiptItemsContainer.querySelectorAll('.receipt-item-row').length;
+        const html = receiptItemTemplate.innerHTML.replace(/__INDEX__/g, String(index));
+        receiptItemsContainer.insertAdjacentHTML('beforeend', html);
+        const row = receiptItemsContainer.lastElementChild;
+        bindReceiptRow(row);
+        filterReceiptProducts();
+        updateReceiptPreview();
+    }
+
+    receiptItemsContainer?.querySelectorAll('.receipt-item-row').forEach(bindReceiptRow);
+    filterReceiptProducts();
+    updateReceiptPreview();
+    receiptTypeFilter?.addEventListener('change', () => {
+        filterReceiptProducts();
+        updateReceiptPreview();
+    });
+    addReceiptItemButton?.addEventListener('click', addReceiptRow);
+</script>
+</body>
+</html>

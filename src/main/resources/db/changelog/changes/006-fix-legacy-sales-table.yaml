@@ -1,0 +1,16 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-drop-not-null-from-legacy-sales-product-id
+      author: opencode
+      preConditions:
+        - onFail: MARK_RAN
+        - tableExists:
+            tableName: sales
+        - columnExists:
+            tableName: sales
+            columnName: product_id
+      changes:
+        - dropNotNullConstraint:
+            tableName: sales
+            columnName: product_id
+            columnDataType: bigint
